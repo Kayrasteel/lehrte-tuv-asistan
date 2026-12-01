@@ -12,6 +12,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.0-flash", "gemini-2.5-pro"]
 
 
 class DefectRequest(BaseModel):
@@ -46,38 +47,56 @@ async def analyze_document(
             else f"Görsel alındı ({size_kb} KB) – OCR, §19/§21 kontrolü ve kronik arıza taraması..."
         )
         yield json.dumps({"status": "progress", "message": msg_wait}) + "\n"
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(0.3)
 
         if GEMINI_API_KEY:
-            try:
-                from google import genai
-                from google.genai import types
-                client = genai.Client(api_key=GEMINI_API_KEY)
-                target_lang = "Deutsch" if lang == "de" else "Türkisch (mit deutschen TÜV-Fachbegriffen in Klammern)"
-                prompt = (
-                    f"Du bist ein amtlich anerkannter TÜV SÜD Prüfingenieur in Lehrte. "
-                    f"Analysiere dieses Dokument (Fahrzeugschein Teil I oder ABE/Teilegutachten). "
-                    f"Antworte auf {target_lang} strikt als gültiges JSON (ohne Markdown-Codeblock) mit den Feldern: "
-                    f"fahrzeug, modifikation, status, pruefpunkte (Liste von 3 konkreten Prüfpunkten), "
-                    f"bekannte_schwachstellen (Liste von 3 typischen TÜV-Mängeln genau dieser Baureihe)."
-                )
-                resp = client.models.generate_content(
-                    model="gemini-3.8-flash",
-                    contents=[
-                        types.Part.from_bytes(data=image_bytes, mime_type=file.content_type or "image/jpeg"),
-                        prompt
-                    ]
-                )
-                clean_text = resp.text.strip().removeprefix("```json").removesuffix("```").strip()
+            from google import genai
+            from google.genai import types
+            client = genai.Client(api_key=GEMINI_API_KEY)
+            target_lang = "Deutsch" if lang == "de" else "Türkisch (mit deutschen TÜV-Fachbegriffen in Klammern)"
+            prompt = (
+                f"Du bist ein amtlich anerkannter TÜV SÜD Prüfingenieur in Lehrte. "
+                f"Analysiere dieses Dokument (Fahrzeugschein Teil I oder ABE/Teilegutachten). "
+                f"Antworte auf {target_lang} strikt als gültiges JSON (ohne Markdown-Codeblock) mit den Feldern: "
+                f"fahrzeug, modifikation, status, pruefpunkte (Liste von 3 konkreten Prüfpunkten), "
+                f"bekannte_schwachstellen (Liste von 3 typischen TÜV-Mängeln genau dieser Baureihe)."
+            )
+
+            last_error = ""
+            for idx, model_name in enumerate(FALLBACK_MODELS):
                 try:
-                    parsed = json.loads(clean_text)
-                    yield json.dumps({"status": "done", "data": parsed, "mode": "live"}) + "\n"
-                except Exception:
-                    yield json.dumps({"status": "done", "raw_ai": resp.text, "mode": "live"}) + "\n"
-                return
-            except Exception as e:
-                yield json.dumps({"status": "error", "message": f"API Fehler: {str(e)}"}) + "\n"
-                return
+                    if idx > 0:
+                        retry_msg = (
+                            f"Hohe Serverlast – wechsele auf Backup-Modell ({model_name})..."
+                            if lang == "de"
+                            else f"Sunucu yoğun – yedek yapay zeka modeline geçiliyor ({model_name})..."
+                        )
+                        yield json.dumps({"status": "progress", "message": retry_msg}) + "\n"
+
+                    resp = client.models.generate_content(
+                        model=model_name,
+                        contents=[
+                            types.Part.from_bytes(data=image_bytes, mime_type=file.content_type or "image/jpeg"),
+                            prompt
+                        ]
+                    )
+                    clean_text = resp.text.strip().removeprefix("```json").removesuffix("```").strip()
+                    try:
+                        parsed = json.loads(clean_text)
+                        yield json.dumps({"status": "done", "data": parsed, "mode": f"live ({model_name})"}) + "\n"
+                    except Exception:
+                        yield json.dumps({"status": "done", "raw_ai": resp.text, "mode": f"live ({model_name})"}) + "\n"
+                    return
+                except Exception as e:
+                    last_error = str(e)
+                    if "503" in last_error or "404" in last_error or "UNAVAILABLE" in last_error:
+                        await asyncio.sleep(0.5)
+                        continue
+                    yield json.dumps({"status": "error", "message": f"API Fehler: {last_error}"}) + "\n"
+                    return
+
+            yield json.dumps({"status": "error", "message": f"Alle KI-Modelle ausgelastet (503): {last_error}"}) + "\n"
+            return
 
         await asyncio.sleep(0.5)
         if doc_type == "abe":
