@@ -1,4 +1,4 @@
-﻿import os
+import os
 import json
 import asyncio
 from fastapi import FastAPI, Request, UploadFile, File, Form
@@ -25,9 +25,9 @@ async def health_check():
     return {"status": "ok", "service": "Ingenieurbüro Yavuz TÜV Copilot"}
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="index.html")
 
 
 @app.post("/api/analyze-document")
@@ -179,7 +179,6 @@ async def classify_defects(req: DefectRequest):
 
     for item in parts:
         low = item.lower()
-        # Resmi Mängelbaum kodu tahmini
         if any(w in low for w in ["bremsschlauch", "bremsleitung", "brems", "fren"]):
             tree_code = "1.1.11 / 1.1.12"
         elif any(w in low for w in ["querlenker", "achsmanschette", "spurstange", "feder", "salıncak", "rot", "aks"]):
@@ -231,7 +230,6 @@ async def classify_defects(req: DefectRequest):
     for idx, c in enumerate(classified, 1):
         report_lines.append(f"{idx}. [{c['kategorie']} | {c['tree_code']}] {c['befund']} -> {c['beschreibung']}")
 
-    # Müşteriye WhatsApp / SMS Özeti
     if req.lang == "de":
         cust_lines = [
             f"Guten Tag, hier ist die Zusammenfassung Ihrer HU-Prüfung (Ingenieurbüro Yavuz, Lehrte) für Fahrzeug {plate_val}:",
