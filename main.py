@@ -68,18 +68,18 @@ async def analyze_document(
                     types.Part.from_bytes(data=image_bytes, mime_type=file.content_type or "image/jpeg"),
                     prompt,
                 ]
-                try:
-                    resp = await asyncio.to_thread(
-                        client.models.generate_content,
-                        model="gemini-3.8-flash",
-                        contents=contents,
-                    )
-                except Exception:
-                    resp = await asyncio.to_thread(
-                        client.models.generate_content,
-                        model="gemini-3.1-pro-preview",
-                        contents=contents,
-                    )
+                from google.genai import errors
+
+                models = ("gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.1-pro-preview")
+                for index, model in enumerate(models):
+                    try:
+                        resp = await asyncio.to_thread(
+                            client.models.generate_content, model=model, contents=contents
+                        )
+                        break
+                    except errors.APIError as exc:
+                        if exc.code not in (429, 404, 503) or index == len(models) - 1:
+                            raise
                 clean_text = resp.text.strip().removeprefix("```json").removesuffix("```").strip()
                 try:
                     parsed = json.loads(clean_text)
