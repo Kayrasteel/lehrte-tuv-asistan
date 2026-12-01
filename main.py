@@ -62,7 +62,7 @@ async def analyze_document(
                     f"bekannte_schwachstellen (Liste von 3 typischen TÜV-Mängeln genau dieser Baureihe)."
                 )
                 resp = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model="gemini-3.8-flash",
                     contents=[
                         types.Part.from_bytes(data=image_bytes, mime_type=file.content_type or "image/jpeg"),
                         prompt
