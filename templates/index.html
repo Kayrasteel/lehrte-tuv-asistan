@@ -147,6 +147,7 @@
     let currentLang = 'de';
     let compressedBlob = null;
 
+    // Çevrimdışı taslak yükleme
     window.addEventListener('DOMContentLoaded', () => {
       const savedPlate = localStorage.getItem('tuv_plate');
       const savedText = localStorage.getItem('tuv_transcript');
@@ -286,7 +287,7 @@
         const img = new Image();
         img.onload = function() {
           const canvas = document.createElement('canvas');
-          const maxDim = 1200;
+          const maxDim = 1280;
           let w = img.width, h = img.height;
           if (w > maxDim || h > maxDim) {
             if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
@@ -322,82 +323,60 @@
       formData.append('doc_type', docType);
       formData.append('lang', currentLang);
 
-      const analyzeBtn = document.getElementById('analyzeBtn');
       const statusBox = document.getElementById('docStatus');
       const resultBox = document.getElementById('docResult');
-
-      analyzeBtn.disabled = true;
-      statusBox.className = 'text-xs text-sky-300 bg-sky-950/60 border border-sky-800 rounded-lg p-3';
       statusBox.classList.remove('hidden');
       resultBox.classList.add('hidden');
       statusBox.innerText = currentLang === 'de' ? 'Verbindung zum Prüfserver...' : 'Sunucuya bağlanılıyor...';
 
-      try {
-        const response = await fetch('/api/analyze-document', { method: 'POST', body: formData });
-        if (!response.ok || !response.body) {
-          throw new Error(`HTTP ${response.status}`);
-        }
+      const response = await fetch('/api/analyze-document', { method: 'POST', body: formData });
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
 
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const lines = decoder.decode(value).split('\n').filter(Boolean);
+        for (const line of lines) {
+          const msg = JSON.parse(line);
+          if (msg.status === 'progress') {
+            statusBox.innerText = msg.message;
+          } else if (msg.status === 'done') {
+            statusBox.classList.add('hidden');
+            resultBox.classList.remove('hidden');
+            if (msg.data) {
+              const d = msg.data;
+              const vehicleData = typeof d.fahrzeug_daten === 'string'
+                ? d.fahrzeug_daten
+                : JSON.stringify(d.fahrzeug_daten ?? {}, null, 2);
+              const defects = Array.isArray(d.maengel_liste)
+                ? d.maengel_liste
+                : (d.maengel_liste ? [d.maengel_liste] : []);
+              const defectHtml = defects.map(item => {
+                const text = typeof item === 'string' ? item : JSON.stringify(item);
+                return `<li>${text}</li>`;
+              }).join('');
+              const lblVeh = currentLang === 'de' ? 'Fahrzeugdaten:' : 'Araç Bilgileri:';
+              const lblResult = currentLang === 'de' ? 'Prüfergebnis:' : 'Muayene Sonucu:';
+              const lblDefects = currentLang === 'de' ? 'Festgestellte / zu prüfende Punkte:' : 'Tespit Edilen / Kontrol Edilecek Maddeler:';
+              const lblSummary = currentLang === 'de' ? 'Kundenzusammenfassung (TR):' : 'Müşteri Özeti (TR):';
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-
-          for (const line of lines) {
-            if (!line.trim()) continue;
-            const msg = JSON.parse(line);
-            if (msg.status === 'progress') {
-              statusBox.innerText = msg.message;
-            } else if (msg.status === 'error') {
-              statusBox.className = 'text-xs text-red-300 bg-red-950/70 border border-red-800 rounded-lg p-3';
-              statusBox.innerText = msg.message;
-            } else if (msg.status === 'done') {
-              statusBox.classList.add('hidden');
-              resultBox.classList.remove('hidden');
-              if (msg.data) {
-                const d = msg.data;
-                const lblVeh = currentLang === 'de' ? 'Fahrzeug:' : 'Araç:';
-                const lblMod = currentLang === 'de' ? 'Befund / Umbau:' : 'Tespit / Modifikasyon:';
-                const lblChk = currentLang === 'de' ? 'Prüfpunkte vor Ort:' : 'Sahada Kontrol Noktaları:';
-                const lblWeak = currentLang === 'de' ? '⚠️ Bekannte Baureihen-Schwachstellen:' : '⚠️ Bu Kasanın Kronik TÜV Zayıf Noktaları:';
-                const weakHtml = (d.bekannte_schwachstellen || []).map(w => `<li>${w}</li>`).join('');
-                const chkHtml = (d.pruefpunkte || []).map(p => `<li>${p}</li>`).join('');
-
-                resultBox.innerHTML = `
-                  <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
-                    <div class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${(msg.mode || 'live').toUpperCase()}</div>
-                    <div><span class="text-slate-400">${lblVeh}</span> <strong class="text-white">${d.fahrzeug || '-'}</strong></div>
-                    <div><span class="text-slate-400">${lblMod}</span> <span class="text-slate-200">${d.modifikation || '-'}</span></div>
-                    <div class="p-2 rounded bg-sky-950 border border-sky-800 text-sky-200 font-semibold">${d.status || '-'}</div>
-                    <div>
-                      <div class="text-slate-400 mb-1 font-semibold">${lblChk}</div>
-                      <ul class="list-disc pl-4 space-y-1 text-slate-300">${chkHtml}</ul>
-                    </div>
-                    ${weakHtml ? `
-                    <div class="p-2.5 rounded-lg bg-amber-950/40 border border-amber-800/60">
-                      <div class="text-amber-300 mb-1 font-semibold">${lblWeak}</div>
-                      <ul class="list-disc pl-4 space-y-1 text-amber-100/90">${weakHtml}</ul>
-                    </div>` : ''}
-                  </div>`;
-              } else {
-                resultBox.innerHTML = `<pre class="whitespace-pre-wrap p-3 rounded-xl bg-slate-900 border border-slate-700">${msg.raw_ai || ''}</pre>`;
-              }
+              resultBox.innerHTML = `
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
+                  <div class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${msg.mode.toUpperCase()}</div>
+                  <div><div class="text-slate-400">${lblVeh}</div><pre class="whitespace-pre-wrap text-white">${vehicleData}</pre></div>
+                  <div class="p-2 rounded bg-sky-950 border border-sky-800 text-sky-200 font-semibold">${lblResult} ${d.pruef_ergebnis}</div>
+                  <div>
+                    <div class="text-slate-400 mb-1 font-semibold">${lblDefects}</div>
+                    ${defects.length ? `<ul class="list-disc pl-4 space-y-1 text-slate-300">${defectHtml}</ul>` : '<p class="text-slate-300">—</p>'}
+                  </div>
+                  <div><div class="text-slate-400 mb-1 font-semibold">${lblSummary}</div><p class="whitespace-pre-wrap text-slate-200">${d.kunden_zusammenfassung_tr ?? ''}</p></div>
+                </div>`;
+            } else {
+              resultBox.innerHTML = `<pre class="whitespace-pre-wrap p-3 rounded-xl bg-slate-900 border border-slate-700">${msg.raw_ai}</pre>`;
             }
           }
         }
-      } catch (err) {
-        statusBox.className = 'text-xs text-red-300 bg-red-950/70 border border-red-800 rounded-lg p-3';
-        statusBox.innerText = currentLang === 'de'
-          ? `Verbindungsfehler: ${err.message}`
-          : `Bağlantı / Sunucu Hatası: ${err.message}`;
-      } finally {
-        analyzeBtn.disabled = false;
       }
     }
 
@@ -490,6 +469,7 @@
       alert(i18n[currentLang].copiedAlert);
     }
 
+    // Jant / Lastik Yuvarlanma Çapı Hesaplama
     function calculateTire() {
       const w1 = parseFloat(document.getElementById('w1').value);
       const h1 = parseFloat(document.getElementById('h1').value);
