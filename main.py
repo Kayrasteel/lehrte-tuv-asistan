@@ -12,7 +12,6 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-3.0-flash"]
 
 
 class DefectRequest(BaseModel):
@@ -26,9 +25,9 @@ async def health_check():
     return {"status": "ok", "service": "Ingenieurbüro Yavuz TÜV Copilot"}
 
 
-@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
+@app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
-    return templates.TemplateResponse(request=request, name="index.html")
+    return templates.TemplateResponse("index.html", {"request": request})
 
 
 @app.post("/api/analyze-document")
@@ -47,59 +46,50 @@ async def analyze_document(
             else f"Görsel alındı ({size_kb} KB) – OCR, §19/§21 kontrolü ve kronik arıza taraması..."
         )
         yield json.dumps({"status": "progress", "message": msg_wait}) + "\n"
-        await asyncio.sleep(0.3)
+        await asyncio.sleep(0.5)
 
         if GEMINI_API_KEY:
-            from google import genai
-            from google.genai import types
-            client = genai.Client(
-                api_key=GEMINI_API_KEY,
-                http_options={"api_version": "v1beta"}
-            )
-            target_lang = "Deutsch" if lang == "de" else "Türkisch (mit deutschen TÜV-Fachbegriffen in Klammern)"
-            prompt = (
-                f"Du bist ein amtlich anerkannter TÜV SÜD Prüfingenieur in Lehrte. "
-                f"Analysiere dieses Dokument (Fahrzeugschein Teil I oder ABE/Teilegutachten). "
-                f"Antworte auf {target_lang} strikt als gültiges JSON (ohne Markdown-Codeblock) mit den Feldern: "
-                f"fahrzeug, modifikation, status, pruefpunkte (Liste von 3 konkreten Prüfpunkten), "
-                f"bekannte_schwachstellen (Liste von 3 typischen TÜV-Mängeln genau dieser Baureihe)."
-            )
-
-            last_error = ""
-            for idx, model_name in enumerate(FALLBACK_MODELS):
+            try:
+                from google import genai
+                from google.genai import types
+                client = genai.Client(
+                    api_key=GEMINI_API_KEY,
+                    http_options=types.HttpOptions(api_version="v1beta"),
+                )
+                target_lang = "Deutsch" if lang == "de" else "Türkisch (mit deutschen TÜV-Fachbegriffen in Klammern)"
+                prompt = (
+                    f"Du bist ein amtlich anerkannter TÜV SÜD Prüfingenieur in Lehrte. "
+                    f"Analysiere dieses Dokument (Fahrzeugschein Teil I oder ABE/Teilegutachten). "
+                    f"Antworte auf {target_lang} strikt als gültiges JSON (ohne Markdown-Codeblock) mit den Feldern: "
+                    f"fahrzeug, modifikation, status, pruefpunkte (Liste von 3 konkreten Prüfpunkten), "
+                    f"bekannte_schwachstellen (Liste von 3 typischen TÜV-Mängeln genau dieser Baureihe)."
+                )
+                contents = [
+                    types.Part.from_bytes(data=image_bytes, mime_type=file.content_type or "image/jpeg"),
+                    prompt,
+                ]
                 try:
-                    if idx > 0:
-                        retry_msg = (
-                            f"Wechsle auf Backup-Modell ({model_name})..."
-                            if lang == "de"
-                            else f"Yedek yapay zeka modeline geçiliyor ({model_name})..."
-                        )
-                        yield json.dumps({"status": "progress", "message": retry_msg}) + "\n"
-
-                    resp = client.models.generate_content(
-                        model=model_name,
-                        contents=[
-                            types.Part.from_bytes(data=image_bytes, mime_type=file.content_type or "image/jpeg"),
-                            prompt
-                        ]
+                    resp = await asyncio.to_thread(
+                        client.models.generate_content,
+                        model="gemini-3.8-flash",
+                        contents=contents,
                     )
-                    clean_text = resp.text.strip().removeprefix("```json").removesuffix("```").strip()
-                    try:
-                        parsed = json.loads(clean_text)
-                        yield json.dumps({"status": "done", "data": parsed, "mode": f"live ({model_name})"}) + "\n"
-                    except Exception:
-                        yield json.dumps({"status": "done", "raw_ai": resp.text, "mode": f"live ({model_name})"}) + "\n"
-                    return
-                except Exception as e:
-                    last_error = str(e)
-                    if "503" in last_error or "404" in last_error or "UNAVAILABLE" in last_error or "NOT_FOUND" in last_error:
-                        await asyncio.sleep(0.5)
-                        continue
-                    yield json.dumps({"status": "error", "message": f"API Fehler ({model_name}): {last_error}"}) + "\n"
-                    return
-
-            yield json.dumps({"status": "error", "message": f"Modelle aktuell nicht erreichbar: {last_error}"}) + "\n"
-            return
+                except Exception:
+                    resp = await asyncio.to_thread(
+                        client.models.generate_content,
+                        model="gemini-3.1-pro-preview",
+                        contents=contents,
+                    )
+                clean_text = resp.text.strip().removeprefix("```json").removesuffix("```").strip()
+                try:
+                    parsed = json.loads(clean_text)
+                    yield json.dumps({"status": "done", "data": parsed, "mode": "live"}) + "\n"
+                except Exception:
+                    yield json.dumps({"status": "done", "raw_ai": resp.text, "mode": "live"}) + "\n"
+                return
+            except Exception as e:
+                yield json.dumps({"status": "error", "message": f"API Fehler: {str(e)}"}) + "\n"
+                return
 
         await asyncio.sleep(0.5)
         if doc_type == "abe":
@@ -201,6 +191,7 @@ async def classify_defects(req: DefectRequest):
 
     for item in parts:
         low = item.lower()
+        # Resmi Mängelbaum kodu tahmini
         if any(w in low for w in ["bremsschlauch", "bremsleitung", "brems", "fren"]):
             tree_code = "1.1.11 / 1.1.12"
         elif any(w in low for w in ["querlenker", "achsmanschette", "spurstange", "feder", "salıncak", "rot", "aks"]):
@@ -252,6 +243,7 @@ async def classify_defects(req: DefectRequest):
     for idx, c in enumerate(classified, 1):
         report_lines.append(f"{idx}. [{c['kategorie']} | {c['tree_code']}] {c['befund']} -> {c['beschreibung']}")
 
+    # Müşteriye WhatsApp / SMS Özeti
     if req.lang == "de":
         cust_lines = [
             f"Guten Tag, hier ist die Zusammenfassung Ihrer HU-Prüfung (Ingenieurbüro Yavuz, Lehrte) für Fahrzeug {plate_val}:",
