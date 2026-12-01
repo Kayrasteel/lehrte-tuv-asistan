@@ -1,0 +1,513 @@
+﻿<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#005596" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <title>Ingenieurbüro Yavuz | TÜV SÜD Copilot Lehrte</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #0b0e14; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    .card { background: #131822; border: 1px solid #1f2937; }
+    .btn-primary { background: #005596; transition: all 0.15s; }
+    .btn-primary:active { transform: scale(0.98); background: #004173; }
+    .pulse-mic { animation: pulse 1.4s infinite; }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+      70% { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-14">
+  <header class="sticky top-0 z-20 bg-[#0f131c]/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+          <h1 class="text-sm sm:text-base font-bold tracking-wide text-white">INGENIEURBÜRO YAVUZ</h1>
+        </div>
+        <p class="text-[11px] text-slate-400">TÜV SÜD Partner · Königstr. 21, Lehrte</p>
+      </div>
+
+      <div class="flex items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5 text-xs font-bold">
+        <button id="lang-de" onclick="setLang('de')" class="px-2.5 py-1 rounded-md bg-[#005596] text-white transition">DE</button>
+        <button id="lang-tr" onclick="setLang('tr')" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition">TR</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 pt-4 space-y-4">
+    <!-- 3 Sekmeli Navigasyon -->
+    <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#131822] border border-slate-800">
+      <button id="tab-doc" onclick="switchTab('doc')" class="py-2.5 px-1 text-[11px] sm:text-xs font-semibold rounded-lg bg-[#005596] text-white">
+        1. Schein & ABE
+      </button>
+      <button id="tab-voice" onclick="switchTab('voice')" class="py-2.5 px-1 text-[11px] sm:text-xs font-semibold rounded-lg text-slate-400 hover:text-white">
+        2. Sprach-HU
+      </button>
+      <button id="tab-tire" onclick="switchTab('tire')" class="py-2.5 px-1 text-[11px] sm:text-xs font-semibold rounded-lg text-slate-400 hover:text-white">
+        3. Rad / KBA
+      </button>
+    </div>
+
+    <!-- MODÜL 1: FAHRZEUGSCHEIN & ABE -->
+    <section id="panel-doc" class="card rounded-2xl p-4 space-y-4">
+      <div>
+        <h2 id="docTitle" class="text-sm font-bold text-white">Dokumenten- & Umbauprüfung (§19 / §21)</h2>
+        <p id="docSub" class="text-xs text-slate-400 mt-0.5">Foto aufnehmen – inkl. Baureihen-Schwachstellen.</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs cursor-pointer">
+          <input type="radio" name="docType" value="fahrzeugschein" checked class="accent-sky-500">
+          <span id="radioReg">Fahrzeugschein (Teil I)</span>
+        </label>
+        <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs cursor-pointer">
+          <input type="radio" name="docType" value="abe" class="accent-sky-500">
+          <span id="radioAbe">ABE / Teilegutachten</span>
+        </label>
+      </div>
+
+      <label class="block border-2 border-dashed border-slate-700 hover:border-sky-500 rounded-xl p-5 text-center cursor-pointer transition">
+        <input id="docInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleImageSelect(event)" />
+        <div id="camLabel" class="text-sky-400 font-semibold text-sm">📷 Kamera öffnen / Foto wählen</div>
+        <div id="fileInfo" class="text-xs text-slate-400 mt-1">JPEG / PNG (automatisch max. 1200px)</div>
+      </label>
+
+      <img id="previewImg" class="hidden w-full max-h-48 object-contain rounded-lg border border-slate-800 bg-black" />
+
+      <button id="analyzeBtn" onclick="uploadAndAnalyze()" disabled class="w-full py-3 rounded-xl font-semibold text-sm text-white btn-primary disabled:opacity-40">
+        Dokument jetzt prüfen
+      </button>
+
+      <div id="docStatus" class="hidden text-xs text-sky-300 bg-sky-950/60 border border-sky-800 rounded-lg p-3"></div>
+      <div id="docResult" class="hidden space-y-3 pt-2 border-t border-slate-800 text-xs"></div>
+    </section>
+
+    <!-- MODÜL 2: SESLİ KUSUR RAPORU & MÜŞTERİ ÖZETİ -->
+    <section id="panel-voice" class="hidden card rounded-2xl p-4 space-y-4">
+      <div class="flex items-start justify-between">
+        <div>
+          <h2 id="voiceTitle" class="text-sm font-bold text-white">Sprach-Mängelerfassung (Grube)</h2>
+          <p id="voiceSub" class="text-xs text-slate-400 mt-0.5">Mängel einsprechen – Mängelbaum-Code + Kunden-Info.</p>
+        </div>
+        <button onclick="clearDraft()" class="text-[11px] text-slate-400 hover:text-red-400 underline" id="clearDraftBtn">Leeren</button>
+      </div>
+
+      <input id="plateInput" type="text" oninput="saveDraft()" placeholder="Kennzeichen (z. B. H-YV 2026)" class="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-500" />
+
+      <button id="micBtn" onclick="toggleRecording()" class="w-full py-3.5 rounded-xl font-bold text-sm bg-red-600 hover:bg-red-700 text-white flex items-center justify-center gap-2">
+        <span id="micDot" class="w-2.5 h-2.5 rounded-full bg-white"></span>
+        <span id="micLabel">Aufnahme starten (DE)</span>
+      </button>
+
+      <textarea id="transcriptBox" rows="4" oninput="saveDraft()" placeholder="Erkannter Text oder manuelle Eingabe (z. B. Bremsschläuche vorne porös, Querlenker links Spiel)..." class="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500"></textarea>
+
+      <button id="classifyBtn" onclick="classifyDefects()" class="w-full py-3 rounded-xl font-semibold text-sm text-white btn-primary">
+        Mängel klassifizieren & Bericht erstellen
+      </button>
+
+      <div id="voiceResult" class="hidden space-y-3 pt-2 border-t border-slate-800"></div>
+    </section>
+
+    <!-- MODÜL 3: JANT / LASTİK ÇAPI & KBA HESAPLAYICI -->
+    <section id="panel-tire" class="hidden card rounded-2xl p-4 space-y-4">
+      <div>
+        <h2 id="tireTitle" class="text-sm font-bold text-white">Rad-/Reifen-Abrollumfang & §19(3) Rechner</h2>
+        <p id="tireSub" class="text-xs text-slate-400 mt-0.5">Prüft Tachoabweichung (±2% Toleranz) bei Umbereifung.</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <div id="origTireLbl" class="font-bold text-sky-400">Serie (Feld 15.1)</div>
+          <input id="w1" type="number" value="205" placeholder="Breite (205)" class="w-full px-2.5 py-2 rounded bg-black/50 border border-slate-700 text-white" />
+          <input id="h1" type="number" value="55" placeholder="Querschnitt (55)" class="w-full px-2.5 py-2 rounded bg-black/50 border border-slate-700 text-white" />
+          <input id="r1" type="number" value="16" placeholder="Zoll (16)" class="w-full px-2.5 py-2 rounded bg-black/50 border border-slate-700 text-white" />
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+          <div id="newTireLbl" class="font-bold text-amber-400">Umbau / ABE</div>
+          <input id="w2" type="number" value="245" placeholder="Breite (245)" class="w-full px-2.5 py-2 rounded bg-black/50 border border-slate-700 text-white" />
+          <input id="h2" type="number" value="35" placeholder="Querschnitt (35)" class="w-full px-2.5 py-2 rounded bg-black/50 border border-slate-700 text-white" />
+          <input id="r2" type="number" value="19" placeholder="Zoll (19)" class="w-full px-2.5 py-2 rounded bg-black/50 border border-slate-700 text-white" />
+        </div>
+      </div>
+
+      <button id="calcTireBtn" onclick="calculateTire()" class="w-full py-3 rounded-xl font-semibold text-sm text-white btn-primary">
+        Abrollumfang & Toleranz berechnen
+      </button>
+
+      <div id="tireResult" class="hidden p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs space-y-1.5"></div>
+    </section>
+  </main>
+
+  <script>
+    let currentLang = 'de';
+    let compressedBlob = null;
+
+    // Çevrimdışı taslak yükleme
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedPlate = localStorage.getItem('tuv_plate');
+      const savedText = localStorage.getItem('tuv_transcript');
+      if (savedPlate) document.getElementById('plateInput').value = savedPlate;
+      if (savedText) document.getElementById('transcriptBox').value = savedText;
+    });
+
+    function saveDraft() {
+      localStorage.setItem('tuv_plate', document.getElementById('plateInput').value);
+      localStorage.setItem('tuv_transcript', document.getElementById('transcriptBox').value);
+    }
+
+    function clearDraft() {
+      localStorage.removeItem('tuv_plate');
+      localStorage.removeItem('tuv_transcript');
+      document.getElementById('plateInput').value = '';
+      document.getElementById('transcriptBox').value = '';
+      document.getElementById('voiceResult').classList.add('hidden');
+    }
+
+    const i18n = {
+      de: {
+        tabDoc: '1. Schein & ABE',
+        tabVoice: '2. Sprach-HU',
+        tabTire: '3. Rad / KBA',
+        docTitle: 'Dokumenten- & Umbauprüfung (§19 / §21)',
+        docSub: 'Foto aufnehmen – inkl. Baureihen-Schwachstellen.',
+        radioReg: 'Fahrzeugschein (Teil I)',
+        radioAbe: 'ABE / Teilegutachten',
+        camLabel: '📷 Kamera öffnen / Foto wählen',
+        fileInfo: 'JPEG / PNG (automatisch max. 1200px)',
+        analyzeBtn: 'Dokument jetzt prüfen',
+        voiceTitle: 'Sprach-Mängelerfassung (Grube)',
+        voiceSub: 'Mängel einsprechen – Mängelbaum-Code + Kunden-Info.',
+        clearDraft: 'Leeren',
+        platePh: 'Kennzeichen (z. B. H-YV 2026)',
+        micStart: 'Aufnahme starten (DE)',
+        micStop: 'Aufnahme läuft... (Stoppen)',
+        textPh: 'Erkannter Text oder manuelle Eingabe (z. B. Bremsschläuche vorne porös, Querlenker links Spiel)...',
+        classifyBtn: 'Mängel klassifizieren & Bericht erstellen',
+        copyBtn: '📋 Prüfbericht (HU-System) kopieren',
+        copyCustBtn: '💬 Kunden-Info (WhatsApp / Nachprüfung) kopieren',
+        copiedAlert: 'In die Zwischenablage kopiert!',
+        tireTitle: 'Rad-/Reifen-Abrollumfang & §19(3) Rechner',
+        tireSub: 'Prüft Tachoabweichung (±2% Toleranz) bei Umbereifung.',
+        origTire: 'Serie (Feld 15.1)',
+        newTire: 'Umbau / ABE',
+        calcTire: 'Abrollumfang & Toleranz berechnen',
+        speechLang: 'de-DE'
+      },
+      tr: {
+        tabDoc: '1. Ruhsat & ABE',
+        tabVoice: '2. Sesli Kusur',
+        tabTire: '3. Jant / Lastik',
+        docTitle: 'Belge & Modifikasyon Kontrolü (§19 / §21)',
+        docSub: 'Fotoğraf çekin – kasa kronik arıza uyarıları dahil.',
+        radioReg: 'Ruhsat (Fahrzeugschein Teil I)',
+        radioAbe: 'ABE / Parça Uygunluk Belgesi',
+        camLabel: '📷 Kamerayı Aç / Fotoğraf Seç',
+        fileInfo: 'JPEG / PNG (otomatik max. 1200px)',
+        analyzeBtn: 'Belgeyi Şimdi Analiz Et',
+        voiceTitle: 'Sesli Kusur Kaydı (Kanal Altı)',
+        voiceSub: 'Kusurları söyleyin – Resmi HU Kodu + Müşteri Özeti.',
+        clearDraft: 'Temizle',
+        platePh: 'Araç Plakası (örn. H-YV 2026)',
+        micStart: 'Ses Kaydını Başlat (TR)',
+        micStop: 'Dinleniyor... (Durdur)',
+        textPh: 'Algılanan metin veya manuel giriş (örn. Ön fren hortumları çatlak, sol salıncakta boşluk var)...',
+        classifyBtn: 'Kusurları Sınıflandır ve Rapor Oluştur',
+        copyBtn: '📋 Mühendis Raporunu Kopyala',
+        copyCustBtn: '💬 Müşteri Bilgilendirmesini (WhatsApp) Kopyala',
+        copiedAlert: 'Panoya kopyalandı!',
+        tireTitle: 'Jant / Lastik Çapı & §19(3) Uygunluk Hesabı',
+        tireSub: 'Farklı ebat lastikte hız göstergesi sapmasını (±%2) hesaplar.',
+        origTire: 'Orijinal (Alan 15.1)',
+        newTire: 'Yeni Ebat / ABE',
+        calcTire: 'Yuvarlanma Çapı & Sapmayı Hesapla',
+        speechLang: 'tr-TR'
+      }
+    };
+
+    function setLang(lang) {
+      currentLang = lang;
+      const t = i18n[lang];
+
+      document.getElementById('lang-de').className = lang === 'de'
+        ? 'px-2.5 py-1 rounded-md bg-[#005596] text-white transition'
+        : 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+      document.getElementById('lang-tr').className = lang === 'tr'
+        ? 'px-2.5 py-1 rounded-md bg-[#005596] text-white transition'
+        : 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+
+      document.getElementById('tab-doc').innerText = t.tabDoc;
+      document.getElementById('tab-voice').innerText = t.tabVoice;
+      document.getElementById('tab-tire').innerText = t.tabTire;
+      document.getElementById('docTitle').innerText = t.docTitle;
+      document.getElementById('docSub').innerText = t.docSub;
+      document.getElementById('radioReg').innerText = t.radioReg;
+      document.getElementById('radioAbe').innerText = t.radioAbe;
+      document.getElementById('camLabel').innerText = t.camLabel;
+      if (!compressedBlob) document.getElementById('fileInfo').innerText = t.fileInfo;
+      document.getElementById('analyzeBtn').innerText = t.analyzeBtn;
+
+      document.getElementById('voiceTitle').innerText = t.voiceTitle;
+      document.getElementById('voiceSub').innerText = t.voiceSub;
+      document.getElementById('clearDraftBtn').innerText = t.clearDraft;
+      document.getElementById('plateInput').placeholder = t.platePh;
+      document.getElementById('micLabel').innerText = isRecording ? t.micStop : t.micStart;
+      document.getElementById('transcriptBox').placeholder = t.textPh;
+      document.getElementById('classifyBtn').innerText = t.classifyBtn;
+
+      document.getElementById('tireTitle').innerText = t.tireTitle;
+      document.getElementById('tireSub').innerText = t.tireSub;
+      document.getElementById('origTireLbl').innerText = t.origTire;
+      document.getElementById('newTireLbl').innerText = t.newTire;
+      document.getElementById('calcTireBtn').innerText = t.calcTire;
+
+      if (recognition) recognition.lang = t.speechLang;
+    }
+
+    function switchTab(tab) {
+      ['doc', 'voice', 'tire'].forEach(id => {
+        const active = id === tab;
+        document.getElementById('panel-' + id).classList.toggle('hidden', !active);
+        document.getElementById('tab-' + id).className = active
+          ? 'py-2.5 px-1 text-[11px] sm:text-xs font-semibold rounded-lg bg-[#005596] text-white'
+          : 'py-2.5 px-1 text-[11px] sm:text-xs font-semibold rounded-lg text-slate-400 hover:text-white';
+      });
+    }
+
+    function handleImageSelect(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement('canvas');
+          const maxDim = 1200;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+
+          canvas.toBlob((blob) => {
+            compressedBlob = blob;
+            const kb = (blob.size / 1024).toFixed(1);
+            document.getElementById('fileInfo').innerText = currentLang === 'de'
+              ? `Bereit: ${w}x${h}px (${kb} KB komprimiert)`
+              : `Hazır: ${w}x${h}px (${kb} KB sıkıştırıldı)`;
+            const preview = document.getElementById('previewImg');
+            preview.src = URL.createObjectURL(blob);
+            preview.classList.remove('hidden');
+            document.getElementById('analyzeBtn').disabled = false;
+          }, 'image/jpeg', 0.80);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function uploadAndAnalyze() {
+      if (!compressedBlob) return;
+      const docType = document.querySelector('input[name="docType"]:checked').value;
+      const formData = new FormData();
+      formData.append('file', compressedBlob, 'dokument.jpg');
+      formData.append('doc_type', docType);
+      formData.append('lang', currentLang);
+
+      const statusBox = document.getElementById('docStatus');
+      const resultBox = document.getElementById('docResult');
+      statusBox.classList.remove('hidden');
+      resultBox.classList.add('hidden');
+      statusBox.innerText = currentLang === 'de' ? 'Verbindung zum Prüfserver...' : 'Sunucuya bağlanılıyor...';
+
+      const response = await fetch('/api/analyze-document', { method: 'POST', body: formData });
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const lines = decoder.decode(value).split('\n').filter(Boolean);
+        for (const line of lines) {
+          const msg = JSON.parse(line);
+          if (msg.status === 'progress') {
+            statusBox.innerText = msg.message;
+          } else if (msg.status === 'done') {
+            statusBox.classList.add('hidden');
+            resultBox.classList.remove('hidden');
+            if (msg.data) {
+              const d = msg.data;
+              const lblVeh = currentLang === 'de' ? 'Fahrzeug:' : 'Araç:';
+              const lblMod = currentLang === 'de' ? 'Befund / Umbau:' : 'Tespit / Modifikasyon:';
+              const lblChk = currentLang === 'de' ? 'Prüfpunkte vor Ort:' : 'Sahada Kontrol Noktaları:';
+              const lblWeak = currentLang === 'de' ? '⚠️ Bekannte Baureihen-Schwachstellen:' : '⚠️ Bu Kasanın Kronik TÜV Zayıf Noktaları:';
+              const weakHtml = (d.bekannte_schwachstellen || []).map(w => `<li>${w}</li>`).join('');
+
+              resultBox.innerHTML = `
+                <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
+                  <div class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${msg.mode.toUpperCase()}</div>
+                  <div><span class="text-slate-400">${lblVeh}</span> <strong class="text-white">${d.fahrzeug}</strong></div>
+                  <div><span class="text-slate-400">${lblMod}</span> <span class="text-slate-200">${d.modifikation}</span></div>
+                  <div class="p-2 rounded bg-sky-950 border border-sky-800 text-sky-200 font-semibold">${d.status}</div>
+                  <div>
+                    <div class="text-slate-400 mb-1 font-semibold">${lblChk}</div>
+                    <ul class="list-disc pl-4 space-y-1 text-slate-300">
+                      ${d.pruefpunkte.map(p => `<li>${p}</li>`).join('')}
+                    </ul>
+                  </div>
+                  ${weakHtml ? `
+                  <div class="p-2.5 rounded-lg bg-amber-950/40 border border-amber-800/60">
+                    <div class="text-amber-300 mb-1 font-semibold">${lblWeak}</div>
+                    <ul class="list-disc pl-4 space-y-1 text-amber-100/90">${weakHtml}</ul>
+                  </div>` : ''}
+                </div>`;
+            } else {
+              resultBox.innerHTML = `<pre class="whitespace-pre-wrap p-3 rounded-xl bg-slate-900 border border-slate-700">${msg.raw_ai}</pre>`;
+            }
+          }
+        }
+      }
+    }
+
+    let recognition = null;
+    let isRecording = false;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'de-DE';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onresult = (event) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript + ', ';
+          }
+        }
+        if (finalTranscript) {
+          const box = document.getElementById('transcriptBox');
+          box.value = (box.value + ' ' + finalTranscript).trim();
+          saveDraft();
+        }
+      };
+
+      recognition.onend = () => {
+        if (isRecording) recognition.start();
+      };
+    }
+
+    function toggleRecording() {
+      const t = i18n[currentLang];
+      if (!recognition) {
+        alert(currentLang === 'de'
+          ? 'Spracherkennung wird in diesem Browser nicht unterstützt.'
+          : 'Bu tarayıcı ses tanımayı desteklemiyor (Chrome/Safari kullanın).');
+        return;
+      }
+      isRecording = !isRecording;
+      const btn = document.getElementById('micBtn');
+      const label = document.getElementById('micLabel');
+      if (isRecording) {
+        recognition.lang = t.speechLang;
+        recognition.start();
+        btn.classList.add('pulse-mic');
+        label.innerText = t.micStop;
+      } else {
+        recognition.stop();
+        btn.classList.remove('pulse-mic');
+        label.innerText = t.micStart;
+      }
+    }
+
+    async function classifyDefects() {
+      const transcript = document.getElementById('transcriptBox').value;
+      const plate = document.getElementById('plateInput').value;
+      const res = await fetch('/api/classify-defects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript, vehicle_plate: plate, lang: currentLang })
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || 'Error'); return; }
+
+      const t = i18n[currentLang];
+      const container = document.getElementById('voiceResult');
+      container.classList.remove('hidden');
+      container.innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-3 text-xs">
+          <div class="font-bold text-sm text-white">${data.overall}</div>
+          <pre id="finalReportText" class="whitespace-pre-wrap p-2.5 rounded bg-black/50 text-slate-300 border border-slate-800 font-mono text-[11px]">${data.formatted_report}</pre>
+          <button onclick="copyText('finalReportText')" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
+            ${t.copyBtn}
+          </button>
+
+          <div class="pt-2 border-t border-slate-800 space-y-2">
+            <pre id="customerSummaryText" class="whitespace-pre-wrap p-2.5 rounded bg-sky-950/40 text-sky-200 border border-sky-900 font-sans text-[11px]">${data.customer_summary}</pre>
+            <button onclick="copyText('customerSummaryText')" class="w-full py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-semibold">
+              ${t.copyCustBtn}
+            </button>
+          </div>
+        </div>`;
+    }
+
+    function copyText(elementId) {
+      const txt = document.getElementById(elementId).innerText;
+      navigator.clipboard.writeText(txt);
+      alert(i18n[currentLang].copiedAlert);
+    }
+
+    // Jant / Lastik Yuvarlanma Çapı Hesaplama
+    function calculateTire() {
+      const w1 = parseFloat(document.getElementById('w1').value);
+      const h1 = parseFloat(document.getElementById('h1').value);
+      const r1 = parseFloat(document.getElementById('r1').value);
+
+      const w2 = parseFloat(document.getElementById('w2').value);
+      const h2 = parseFloat(document.getElementById('h2').value);
+      const r2 = parseFloat(document.getElementById('r2').value);
+
+      if (!w1 || !h1 || !r1 || !w2 || !h2 || !r2) return;
+
+      const d1 = (r1 * 25.4) + 2 * (w1 * (h1 / 100));
+      const d2 = (r2 * 25.4) + 2 * (w2 * (h2 / 100));
+      const diffPct = ((d2 - d1) / d1) * 100;
+      const speedAt100 = 100 * (d1 / d2);
+      const withinLimit = Math.abs(diffPct) <= 2.0;
+
+      const box = document.getElementById('tireResult');
+      box.classList.remove('hidden');
+
+      if (currentLang === 'de') {
+        box.innerHTML = `
+          <div class="font-bold ${withinLimit ? 'text-emerald-400' : 'text-red-400'}">
+            ${withinLimit ? '✅ Innerhalb der ±2% Toleranz (Keine Tachoangleichung nötig)' : '⚠️ Außerhalb ±2% Toleranz (Tachoüberprüfung / §21 erforderlich)'}
+          </div>
+          <div>Durchmesser Serie: <strong>${d1.toFixed(1)} mm</strong> → Umbau: <strong>${d2.toFixed(1)} mm</strong></div>
+          <div>Abrollumfang-Differenz: <strong>${diffPct > 0 ? '+' : ''}${diffPct.toFixed(2)} %</strong></div>
+          <div>Tachoanzeige bei echten 100 km/h: <strong>${speedAt100.toFixed(1)} km/h</strong></div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="font-bold ${withinLimit ? 'text-emerald-400' : 'text-red-400'}">
+            ${withinLimit ? '✅ ±%2 Yasal Sınır İçinde (Kadran kalibrasyonu gerekmez)' : '⚠️ ±%2 Sınırı Aşıldı (Kadran testi / §21 onayı gerekir)'}
+          </div>
+          <div>Orijinal Çap: <strong>${d1.toFixed(1)} mm</strong> → Yeni Çap: <strong>${d2.toFixed(1)} mm</strong></div>
+          <div>Yuvarlanma Çapı Farkı: <strong>%${diffPct > 0 ? '+' : ''}${diffPct.toFixed(2)}</strong></div>
+          <div>Gerçek 100 km/h hızda kadran göstergesi: <strong>${speedAt100.toFixed(1)} km/h</strong></div>
+        `;
+      }
+    }
+  </script>
+</body>
+</html>
