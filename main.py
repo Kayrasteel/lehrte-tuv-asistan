@@ -33,10 +33,12 @@ async def index(request: Request):
 @app.post("/api/analyze-document")
 async def analyze_document(
     file: UploadFile = File(...),
+    abe_file: UploadFile | None = File(None),
     doc_type: str = Form("fahrzeugschein"),
     lang: str = Form("de")
 ):
     image_bytes = await file.read()
+    abe_image_bytes = await abe_file.read() if abe_file and abe_file.filename else None
     size_kb = round(len(image_bytes) / 1024, 1)
 
     async def event_stream():
@@ -61,18 +63,33 @@ async def analyze_document(
                     "TÜV SÜD Partner in Lehrte. Analysiere das bereitgestellte Fahrzeugdokument sachlich "
                     "und unterstütze die Prüfung; stelle keine nicht belegten Tatsachen als sicher dar und "
                     "erfinde keine Fahrzeugdaten oder Mängel. Gib ausschließlich ein sauberes JSON-Objekt "
-                    "ohne Markdown, Vorwort oder zusätzliche Schlüssel zurück. Das JSON muss exakt diese "
-                    "Schlüssel enthalten: fahrzeug_daten (Objekt mit erkannten Fahrzeugangaben; unbekannte "
+                    "ohne Markdown oder Vorwort zurück. Das JSON muss mindestens diese Schlüssel enthalten: "
+                    "fahrzeug_daten (Objekt mit erkannten Fahrzeugangaben; unbekannte "
                     "Werte als null), pruef_ergebnis (genau einer der Werte OM, GM, EM, VU; nur soweit aus "
                     "dem Dokument ableitbar, andernfalls OM), maengel_liste (Liste erkannter bzw. zu prüfender "
                     "Punkte, leer wenn keine erkennbar sind) und kunden_zusammenfassung_tr (kurze, klare "
                     "Zusammenfassung auf Türkisch). Die Dokumentenanalyse allein ist keine amtliche HU- oder "
-                    "Änderungsabnahmeentscheidung."
+                    "Änderungsabnahmeentscheidung. Wenn zwei Bilder übermittelt wurden, ist das erste der Fahrzeugschein "
+                    "(Zulassungsbescheinigung Teil I) und das zweite die ABE/das Teilegutachten. Lies beide Dokumente, "
+                    "vergleiche Fahrzeugidentität und relevante Fahrzeugdaten mit Verwendungsbereich und Auflagen des "
+                    "Bauteil-Gutachtens. Ergänze in diesem Fall exakt den JSON-Schlüssel §19_3_aenderungsabnahme "
+                    "mit einem Objekt aus erforderlich (true/false/null), begruendung (kurzer beleggestützter Text) und "
+                    "offene_punkte (Liste; unbekannte Werte nicht erraten). Beurteile eine Änderungsabnahme nur anhand "
+                    "des lesbaren Gutachtens samt Auflagen; bei unklarem oder unvollständigem Dokument erforderlich=null. "
+                    "Bei nur einem Bild setze §19_3_aenderungsabnahme auf null."
                 )
                 contents = [
                     types.Part.from_bytes(data=image_bytes, mime_type=file.content_type or "image/jpeg"),
-                    prompt,
                 ]
+                if abe_image_bytes:
+                    contents.extend([
+                        "Zweites Bild: ABE / Teilegutachten. Mit dem ersten Bild (Fahrzeugschein) abgleichen.",
+                        types.Part.from_bytes(
+                            data=abe_image_bytes,
+                            mime_type=abe_file.content_type or "image/jpeg",
+                        ),
+                    ])
+                contents.append(prompt)
                 from google.genai import errors
 
                 models = ("gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.1-pro-preview")
@@ -177,6 +194,14 @@ async def analyze_document(
                     ]
                 )
             }
+        if abe_image_bytes:
+            result["§19_3_aenderungsabnahme"] = {
+                "erforderlich": None,
+                "begruendung": "Demo-Modus: Die beiden Dokumente wurden nicht durch Gemini abgeglichen.",
+                "offene_punkte": ["Für eine belastbare Bewertung Gemini-Analyse aktivieren."],
+            }
+        else:
+            result["§19_3_aenderungsabnahme"] = None
         yield json.dumps({"status": "done", "data": result, "mode": "demo"}) + "\n"
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
