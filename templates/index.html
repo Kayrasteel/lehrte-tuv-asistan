@@ -9,6 +9,19 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { background-color: #0b0e14; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    .print-letterhead { display: none; }
+    @media print {
+      body { background: #fff !important; color: #111 !important; padding: 0 !important; }
+      header { position: static !important; background: #fff !important; color: #111 !important; border-bottom: 2px solid #111 !important; }
+      header * { color: #111 !important; }
+      .no-print, #panel-voice, #panel-tire, #panel-doc > :not(#docResult):not(.print-letterhead) { display: none !important; }
+      main { max-width: none !important; padding: 0 !important; margin: 0 !important; }
+      #panel-doc { display: block !important; background: #fff !important; border: 0 !important; padding: 0 !important; }
+      #docResult { display: block !important; color: #111 !important; border: 0 !important; }
+      #docResult > div, #docResult div { background: #fff !important; color: #111 !important; border-color: #999 !important; }
+      #docResult * { color: #111 !important; }
+      .print-letterhead { display: block !important; color: #111 !important; font-weight: 700; margin: 0 0 16px; }
+    }
     .card { background: #131822; border: 1px solid #1f2937; }
     .btn-primary { background: #005596; transition: all 0.15s; }
     .btn-primary:active { transform: scale(0.98); background: #004173; }
@@ -26,14 +39,17 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-          <h1 class="text-sm sm:text-base font-bold tracking-wide text-white">INGENIEURBÜRO YAVUZ</h1>
+          <h1 class="text-sm sm:text-base font-bold tracking-wide text-white">Ingenieurbüro Yavuz – TÜV SÜD Partner</h1>
         </div>
-        <p class="text-[11px] text-slate-400">TÜV SÜD Partner · Königstr. 21, Lehrte</p>
+        <p class="text-[11px] text-slate-400">Königstr. 21, 31275 Lehrte</p>
       </div>
 
+      <div class="flex items-center gap-2">
+      <button class="no-print px-2.5 py-1 rounded-md bg-slate-800 text-white text-xs font-semibold" onclick="window.print()">Yazdır / PDF</button>
       <div class="flex items-center bg-slate-900 border border-slate-700 rounded-lg p-0.5 text-xs font-bold">
         <button id="lang-de" onclick="setLang('de')" class="px-2.5 py-1 rounded-md bg-[#005596] text-white transition">DE</button>
         <button id="lang-tr" onclick="setLang('tr')" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition">TR</button>
+      </div>
       </div>
     </div>
   </header>
@@ -54,6 +70,7 @@
 
     <!-- MODÜL 1: FAHRZEUGSCHEIN & ABE -->
     <section id="panel-doc" class="card rounded-2xl p-4 space-y-4">
+      <div class="print-letterhead">Ingenieurbüro Yavuz – TÜV SÜD Partner | Königstr. 21, 31275 Lehrte</div>
       <div>
         <h2 id="docTitle" class="text-sm font-bold text-white">Dokumenten- & Umbauprüfung (§19 / §21)</h2>
         <p id="docSub" class="text-xs text-slate-400 mt-0.5">Foto aufnehmen – inkl. Baureihen-Schwachstellen.</p>
@@ -67,6 +84,18 @@
         <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs cursor-pointer">
           <input type="radio" name="docType" value="abe" class="accent-sky-500">
           <span id="radioAbe">ABE / Teilegutachten</span>
+        </label>
+        <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs cursor-pointer">
+          <input type="radio" name="docType" value="reifen_kba" class="accent-sky-500">
+          <span id="radioTireKba">Reifen / KBA</span>
+        </label>
+        <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs cursor-pointer">
+          <input type="radio" name="docType" value="unfall" class="accent-sky-500">
+          <span id="radioAccident">Unfall / Schaden</span>
+        </label>
+        <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs cursor-pointer">
+          <input type="radio" name="docType" value="oldtimer" class="accent-sky-500">
+          <span id="radioOldtimer">Oldtimer / §23 H-Kennzeichen</span>
         </label>
       </div>
 
@@ -156,15 +185,52 @@
 
     // Çevrimdışı taslak yükleme
     window.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('input[name="docType"]').forEach(input => input.addEventListener('change', updateSecondFileLabel));
+      updateSecondFileLabel();
       const savedPlate = localStorage.getItem('tuv_plate');
       const savedText = localStorage.getItem('tuv_transcript');
       if (savedPlate) document.getElementById('plateInput').value = savedPlate;
       if (savedText) document.getElementById('transcriptBox').value = savedText;
+      restoreSavedAnalysis();
     });
+
+    function updateSecondFileLabel() {
+      const mode = document.querySelector('input[name="docType"]:checked')?.value;
+      const label = document.getElementById('abeLabel');
+      if (!label) return;
+      label.innerText = mode === 'unfall'
+        ? '2. Hasar Fotoğrafı / Ruhsat'
+        : mode === 'reifen_kba'
+          ? 'Lastik Yanağı / KBA Fotoğrafı'
+          : 'ABE / Teilegutachten';
+    }
 
     function saveDraft() {
       localStorage.setItem('tuv_plate', document.getElementById('plateInput').value);
       localStorage.setItem('tuv_transcript', document.getElementById('transcriptBox').value);
+    }
+
+    function getSavedAnalysis() {
+      try {
+        return JSON.parse(localStorage.getItem('tuv_last_document_analysis') || 'null');
+      } catch (error) {
+        localStorage.removeItem('tuv_last_document_analysis');
+        return null;
+      }
+    }
+
+    function restoreSavedAnalysis() {
+      try {
+        const saved = getSavedAnalysis();
+        if (!saved || !saved.data) return;
+        renderDocumentAnalysis(saved.data, saved.mode || 'offline-cache');
+        document.getElementById('docStatus').innerText = currentLang === 'de'
+          ? 'Letztes gespeichertes Ergebnis (offline verfügbar).'
+          : 'Son kaydedilen analiz sonucu (çevrimdışı kullanılabilir).';
+        document.getElementById('docStatus').classList.remove('hidden');
+      } catch (error) {
+        localStorage.removeItem('tuv_last_document_analysis');
+      }
     }
 
     function clearDraft() {
@@ -177,6 +243,7 @@
 
     const i18n = {
       de: {
+        speechLang: 'de-DE',
         tabDoc: '1. Schein & ABE',
         tabVoice: '2. Sprach-HU',
         tabTire: '3. Rad / KBA',
@@ -184,6 +251,9 @@
         docSub: 'Foto aufnehmen – inkl. Baureihen-Schwachstellen.',
         radioReg: 'Fahrzeugschein (Teil I)',
         radioAbe: 'ABE / Teilegutachten',
+        radioTireKba: 'Reifen / KBA',
+        radioAccident: 'Unfall / Schaden',
+        radioOldtimer: 'Oldtimer / §23 H-Kennzeichen',
         camLabel: '📷 Kamera öffnen / Foto wählen',
         fileInfo: 'JPEG / PNG (automatisch max. 1200px)',
         abeLabel: 'Optional: ABE / Teilegutachten hinzufügen',
@@ -197,6 +267,7 @@
         textPh: 'Erkannter Text oder manuelle Eingabe (z. B. Bremsschläuche vorne porös, Querlenker links Spiel)...',
         classifyBtn: 'Mängel klassifizieren & Bericht erstellen',
         copyBtn: '📋 Prüfbericht (HU-System) kopieren',
+        defectCopy: 'Kopieren',
         copyCustBtn: '💬 Kunden-Info (WhatsApp / Nachprüfung) kopieren',
         copiedAlert: 'In die Zwischenablage kopiert!',
         tireTitle: 'Rad-/Reifen-Abrollumfang & §19(3) Rechner',
@@ -207,6 +278,7 @@
         speechLang: 'de-DE'
       },
       tr: {
+        speechLang: 'tr-TR',
         tabDoc: '1. Ruhsat & ABE',
         tabVoice: '2. Sesli Kusur',
         tabTire: '3. Jant / Lastik',
@@ -214,6 +286,9 @@
         docSub: 'Fotoğraf çekin – kasa kronik arıza uyarıları dahil.',
         radioReg: 'Ruhsat (Fahrzeugschein Teil I)',
         radioAbe: 'ABE / Parça Uygunluk Belgesi',
+        radioTireKba: 'Lastik / KBA',
+        radioAccident: 'Kaza / Hasar',
+        radioOldtimer: 'Klasik araç / §23 H-Kennzeichen',
         camLabel: '📷 Kamerayı Aç / Fotoğraf Seç',
         fileInfo: 'JPEG / PNG (otomatik max. 1200px)',
         abeLabel: 'Opsiyonel: ABE / Teilegutachten ekle',
@@ -227,6 +302,7 @@
         textPh: 'Algılanan metin veya manuel giriş (örn. Ön fren hortumları çatlak, sol salıncakta boşluk var)...',
         classifyBtn: 'Kusurları Sınıflandır ve Rapor Oluştur',
         copyBtn: '📋 Mühendis Raporunu Kopyala',
+        defectCopy: 'Kopyala',
         copyCustBtn: '💬 Müşteri Bilgilendirmesini (WhatsApp) Kopyala',
         copiedAlert: 'Panoya kopyalandı!',
         tireTitle: 'Jant / Lastik Çapı & §19(3) Uygunluk Hesabı',
@@ -256,6 +332,9 @@
       document.getElementById('docSub').innerText = t.docSub;
       document.getElementById('radioReg').innerText = t.radioReg;
       document.getElementById('radioAbe').innerText = t.radioAbe;
+      document.getElementById('radioTireKba').innerText = t.radioTireKba;
+      document.getElementById('radioAccident').innerText = t.radioAccident;
+      document.getElementById('radioOldtimer').innerText = t.radioOldtimer;
       document.getElementById('camLabel').innerText = t.camLabel;
       document.getElementById('abeLabel').innerText = t.abeLabel;
       if (!compressedBlob) document.getElementById('fileInfo').innerText = t.fileInfo;
@@ -364,6 +443,91 @@
       });
     }
 
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[char]);
+    }
+
+    function formatDate(date) {
+      return new Intl.DateTimeFormat(currentLang === 'de' ? 'de-DE' : 'tr-TR', {
+        day: '2-digit', month: '2-digit', year: 'numeric'
+      }).format(date);
+    }
+
+    function renderDocumentAnalysis(d, mode) {
+      const resultBox = document.getElementById('docResult');
+      const approval = d['§19_3_aenderungsabnahme'];
+      const defects = Array.isArray(d.maengel_liste) ? d.maengel_liste : (d.maengel_liste ? [d.maengel_liste] : []);
+      const vehicleData = typeof d.fahrzeug_daten === 'string'
+        ? d.fahrzeug_daten : JSON.stringify(d.fahrzeug_daten ?? {}, null, 2);
+      const lblVeh = currentLang === 'de' ? 'Fahrzeugdaten:' : 'Araç Bilgileri:';
+      const lblResult = currentLang === 'de' ? 'Prüfergebnis:' : 'Muayene Sonucu:';
+      const lblDefects = currentLang === 'de' ? 'Festgestellte / zu prüfende Punkte:' : 'Tespit Edilen / Kontrol Edilecek Maddeler:';
+      const lblSummary = currentLang === 'de' ? 'Kundenzusammenfassung (TR):' : 'Müşteri Özeti (TR):';
+      const oneMonthLater = new Date();
+      oneMonthLater.setMonth(oneMonthLater.getMonth() + 1);
+      const needsFollowUp = d.pruef_ergebnis === 'EM' || d.pruef_ergebnis === 'VU';
+      const dueDateHtml = needsFollowUp
+        ? `<div class="p-2 rounded bg-rose-950 border border-rose-800 text-rose-200 font-semibold">${currentLang === 'de' ? 'Nachprüfungsfrist (1 Monat):' : 'Nachprüfung son tarihi (1 ay):'} ${formatDate(oneMonthLater)}</div>`
+        : '';
+      const approvalHtml = approval && typeof approval === 'object'
+        ? `<div class="p-2 rounded bg-amber-950 border border-amber-800 text-amber-200">
+            <div class="font-semibold">§19.3 Änderungsabnahme: ${approval.erforderlich === true ? (currentLang === 'de' ? 'Erforderlich' : 'Gerekli') : approval.erforderlich === false ? (currentLang === 'de' ? 'Laut Dokument nicht erforderlich' : 'Belgeye göre gerekli değil') : (currentLang === 'de' ? 'Nicht eindeutig – prüfen' : 'Belirsiz – kontrol edilmeli')}</div>
+            <div>${escapeHtml(approval.begruendung)}</div>
+            ${(Array.isArray(approval.offene_punkte) && approval.offene_punkte.length) ? `<ul class="list-disc pl-4 mt-1">${approval.offene_punkte.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul>` : ''}
+          </div>` : '';
+      const renderAnalysisCard = (title, data, fields, listFields = []) => {
+        if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) return '';
+        const fieldHtml = fields.filter(([key]) => data[key] !== undefined && data[key] !== null && data[key] !== '')
+          .map(([key, label]) => `<div><span class="font-semibold text-slate-400">${escapeHtml(label)}:</span> ${escapeHtml(typeof data[key] === 'object' ? JSON.stringify(data[key]) : data[key])}</div>`).join('');
+        const listHtml = listFields.filter(([key]) => Array.isArray(data[key]) && data[key].length)
+          .map(([key, label]) => `<div><div class="font-semibold text-slate-400">${escapeHtml(label)}:</div><ul class="list-disc pl-5">${data[key].map(item => `<li>${escapeHtml(typeof item === 'object' ? JSON.stringify(item) : item)}</li>`).join('')}</ul></div>`).join('');
+        return `<section class="p-3 rounded-xl bg-slate-800 border border-slate-600 space-y-1.5"><h3 class="font-bold text-white">${escapeHtml(title)}</h3>${fieldHtml}${listHtml}</section>`;
+      };
+      const tireKbaHtml = renderAnalysisCard(
+        currentLang === 'de' ? 'Reifen-/KBA-Kompatibilitätsprüfung' : 'Lastik / KBA Uyumluluk Kontrolü',
+        d.reifen_kba_pruefung,
+        [['erkannte_reifendaten', currentLang === 'de' ? 'Erkannte Reifendaten' : 'Algılanan lastik verileri'], ['erkannte_kba_nummer', 'KBA-Nummer'], ['kompatibilitaet', currentLang === 'de' ? 'Kompatibilität' : 'Uyumluluk'], ['begruendung', currentLang === 'de' ? 'Begründung' : 'Gerekçe']],
+        [['offene_punkte', currentLang === 'de' ? 'Offene Punkte' : 'Açık maddeler']]
+      );
+      const accidentHtml = renderAnalysisCard(
+        currentLang === 'de' ? 'Unfallschaden-Vorprüfung' : 'Kaza Hasarı Ön İncelemesi',
+        d.unfall_vorpruefung,
+        [['adas_radar_vorverdacht', currentLang === 'de' ? 'ADAS-/Radar-Vorverdacht' : 'ADAS / radar ön şüphesi']],
+        [['sichtbare_schaeden', currentLang === 'de' ? 'Sichtbare Schäden' : 'Görünür hasarlar'], ['offene_pruefungen', currentLang === 'de' ? 'Offene Prüfungen' : 'Gerekli ek kontroller']]
+      );
+      const oldtimerHtml = renderAnalysisCard(
+        currentLang === 'de' ? '§23 StVZO / H-Kennzeichen Vorprüfung' : '§23 StVZO / H-Kennzeichen Ön Kontrolü',
+        d.oldtimer_vorpruefung,
+        [['erstzulassung', currentLang === 'de' ? 'Erstzulassung' : 'İlk tescil tarihi'], ['dreissig_jahre_kriterium', currentLang === 'de' ? '30-Jahre-Kriterium' : '30 yıl kriteri'], ['zeitgenoessische_kompatibilitaet', currentLang === 'de' ? 'Zeitgenössische Kompatibilität' : 'Dönem uyumluluğu'], ['begruendung', currentLang === 'de' ? 'Begründung' : 'Gerekçe']],
+        [['offene_nachweise', currentLang === 'de' ? 'Offene Nachweise' : 'Eksik belgeler']]
+      );
+      const defectHtml = defects.map(item => `<li>${escapeHtml(typeof item === 'string' ? item : JSON.stringify(item))}</li>`).join('');
+      const germanSummary = d.kunden_zusammenfassung_de || (d.kunden_zusammenfassung_tr ? '' : '');
+      const turkishSummary = d.kunden_zusammenfassung_tr || '';
+      const summaryText = [germanSummary && `Deutsch: ${germanSummary}`, turkishSummary && `Türkçe: ${turkishSummary}`].filter(Boolean).join('\n\n');
+      const whatsappText = summaryText || (currentLang === 'de'
+        ? `Ihre Dokumentenanalyse: ${d.pruef_ergebnis || 'Ergebnis siehe Bericht'}`
+        : `Belge analiziniz: ${d.pruef_ergebnis || 'Sonuç raporda'}`);
+      const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
+      resultBox.innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
+          <div class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${escapeHtml(String(mode || 'offline-cache').toUpperCase())}</div>
+          <div class="print-letterhead">Ingenieurbüro Yavuz – TÜV SÜD Partner | Königstr. 21, 31275 Lehrte</div>
+          <div><div class="text-slate-400">${lblVeh}</div><pre class="whitespace-pre-wrap text-white">${escapeHtml(vehicleData)}</pre></div>
+          <div class="p-2 rounded bg-sky-950 border border-sky-800 text-sky-200 font-semibold">${lblResult} ${escapeHtml(d.pruef_ergebnis || '')}</div>
+          ${dueDateHtml}${approvalHtml}
+          ${tireKbaHtml}${accidentHtml}${oldtimerHtml}
+          <div><div class="text-slate-400 mb-1 font-semibold">${lblDefects}</div>${defects.length ? `<ul class="list-disc pl-4 space-y-1 text-slate-300">${defectHtml}</ul>` : '<p class="text-slate-300">—</p>'}</div>
+          ${germanSummary ? `<div><div class="text-slate-400 mb-1 font-semibold">Kundenzusammenfassung (DE):</div><p class="whitespace-pre-wrap text-slate-200">${escapeHtml(germanSummary)}</p></div>` : ''}
+          ${turkishSummary ? `<div><div class="text-slate-400 mb-1 font-semibold">${lblSummary}</div><p class="whitespace-pre-wrap text-slate-200">${escapeHtml(turkishSummary)}</p></div>` : ''}
+          <div class="no-print grid grid-cols-2 gap-2 pt-2"><button onclick="window.print()" class="py-2 rounded-lg bg-slate-700 text-white font-semibold">Yazdır / PDF</button><a href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" class="py-2 rounded-lg bg-green-700 text-white font-semibold text-center">WhatsApp ile Gönder</a></div>
+        </div>`;
+      document.getElementById('docStatus').classList.add('hidden');
+      resultBox.classList.remove('hidden');
+    }
+
     async function uploadAndAnalyze() {
       if (!compressedBlob) return;
       const docType = document.querySelector('input[name="docType"]:checked').value;
@@ -379,7 +543,9 @@
       resultBox.classList.add('hidden');
       statusBox.innerText = currentLang === 'de' ? 'Verbindung zum Prüfserver...' : 'Sunucuya bağlanılıyor...';
 
+      try {
       const response = await fetch('/api/analyze-document', { method: 'POST', body: formData });
+      if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
 
@@ -392,52 +558,31 @@
           if (msg.status === 'progress') {
             statusBox.innerText = msg.message;
           } else if (msg.status === 'done') {
-            statusBox.classList.add('hidden');
-            resultBox.classList.remove('hidden');
             if (msg.data) {
-              const d = msg.data;
-              const vehicleData = typeof d.fahrzeug_daten === 'string'
-                ? d.fahrzeug_daten
-                : JSON.stringify(d.fahrzeug_daten ?? {}, null, 2);
-              const defects = Array.isArray(d.maengel_liste)
-                ? d.maengel_liste
-                : (d.maengel_liste ? [d.maengel_liste] : []);
-              const defectHtml = defects.map(item => {
-                const text = typeof item === 'string' ? item : JSON.stringify(item);
-                return `<li>${text}</li>`;
-              }).join('');
-              const lblVeh = currentLang === 'de' ? 'Fahrzeugdaten:' : 'Araç Bilgileri:';
-              const lblResult = currentLang === 'de' ? 'Prüfergebnis:' : 'Muayene Sonucu:';
-              const lblDefects = currentLang === 'de' ? 'Festgestellte / zu prüfende Punkte:' : 'Tespit Edilen / Kontrol Edilecek Maddeler:';
-              const lblSummary = currentLang === 'de' ? 'Kundenzusammenfassung (TR):' : 'Müşteri Özeti (TR):';
-              const approval = d['§19_3_aenderungsabnahme'];
-              const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-              })[char]);
-              const approvalHtml = approval && typeof approval === 'object'
-                ? `<div class="p-2 rounded bg-amber-950 border border-amber-800 text-amber-200">
-                    <div class="font-semibold">§19.3 Änderungsabnahme: ${approval.erforderlich === true ? (currentLang === 'de' ? 'Erforderlich' : 'Gerekli') : approval.erforderlich === false ? (currentLang === 'de' ? 'Laut Dokument nicht erforderlich' : 'Belgeye göre gerekli değil') : (currentLang === 'de' ? 'Nicht eindeutig – prüfen' : 'Belirsiz – kontrol edilmeli')}</div>
-                    <div>${escapeHtml(approval.begruendung ?? '')}</div>
-                    ${(Array.isArray(approval.offene_punkte) && approval.offene_punkte.length) ? `<ul class="list-disc pl-4 mt-1">${approval.offene_punkte.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul>` : ''}
-                  </div>`
-                : '';
-
-              resultBox.innerHTML = `
-                <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
-                  <div class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${msg.mode.toUpperCase()}</div>
-                  <div><div class="text-slate-400">${lblVeh}</div><pre class="whitespace-pre-wrap text-white">${vehicleData}</pre></div>
-                  <div class="p-2 rounded bg-sky-950 border border-sky-800 text-sky-200 font-semibold">${lblResult} ${d.pruef_ergebnis}</div>
-                  ${approvalHtml}
-                  <div>
-                    <div class="text-slate-400 mb-1 font-semibold">${lblDefects}</div>
-                    ${defects.length ? `<ul class="list-disc pl-4 space-y-1 text-slate-300">${defectHtml}</ul>` : '<p class="text-slate-300">—</p>'}
-                  </div>
-                  <div><div class="text-slate-400 mb-1 font-semibold">${lblSummary}</div><p class="whitespace-pre-wrap text-slate-200">${d.kunden_zusammenfassung_tr ?? ''}</p></div>
-                </div>`;
+              try {
+                localStorage.setItem('tuv_last_document_analysis', JSON.stringify({ data: msg.data, mode: msg.mode, savedAt: new Date().toISOString() }));
+              } catch (storageError) {
+                console.warn('Could not save analysis locally.', storageError);
+              }
+              renderDocumentAnalysis(msg.data, msg.mode);
             } else {
-              resultBox.innerHTML = `<pre class="whitespace-pre-wrap p-3 rounded-xl bg-slate-900 border border-slate-700">${msg.raw_ai}</pre>`;
+              statusBox.classList.add('hidden');
+              resultBox.classList.remove('hidden');
+              resultBox.innerHTML = `<pre class="whitespace-pre-wrap p-3 rounded-xl bg-slate-900 border border-slate-700">${escapeHtml(msg.raw_ai || '')}</pre>`;
             }
           }
+        }
+      }
+      } catch (error) {
+        const saved = getSavedAnalysis();
+        statusBox.classList.add('hidden');
+        if (saved && saved.data) {
+          renderDocumentAnalysis(saved.data, saved.mode || 'offline-cache');
+        } else {
+          statusBox.innerText = currentLang === 'de'
+            ? 'Verbindung fehlgeschlagen. Kein gespeichertes Ergebnis verfügbar.'
+            : 'Bağlantı kurulamadı. Kayıtlı analiz sonucu bulunamadı.';
+          statusBox.classList.remove('hidden');
         }
       }
     }
@@ -445,6 +590,12 @@
     let recognition = null;
     let isRecording = false;
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    function updateMicUI() {
+      const t = i18n[currentLang];
+      document.getElementById('micBtn').classList.toggle('pulse-mic', isRecording);
+      document.getElementById('micLabel').innerText = isRecording ? t.micStop : t.micStart;
+    }
 
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
@@ -469,6 +620,7 @@
       recognition.onend = () => {
         if (isRecording) recognition.start();
       };
+      recognition.onerror = (event) => console.error('Speech recognition error:', event.error);
     }
 
     function toggleRecording() {
@@ -492,37 +644,64 @@
         btn.classList.remove('pulse-mic');
         label.innerText = t.micStart;
       }
+      updateMicUI();
     }
 
     async function classifyDefects() {
-      const transcript = document.getElementById('transcriptBox').value;
-      const plate = document.getElementById('plateInput').value;
-      const res = await fetch('/api/classify-defects', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transcript, vehicle_plate: plate, lang: currentLang })
-      });
-      const data = await res.json();
-      if (!res.ok) { alert(data.error || 'Error'); return; }
-
-      const t = i18n[currentLang];
+      const transcript = document.getElementById('transcriptBox').value.trim();
+      if (!transcript) {
+        alert(currentLang === 'de' ? 'Bitte Mängel eingeben oder einsprechen.' : 'Lütfen kusurları yazın veya söyleyin.');
+        return;
+      }
+      const defects = transcript.split(/[\n,;]+/).map(item => item.trim()).filter(Boolean);
       const container = document.getElementById('voiceResult');
       container.classList.remove('hidden');
-      container.innerHTML = `
-        <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-3 text-xs">
-          <div class="font-bold text-sm text-white">${data.overall}</div>
-          <pre id="finalReportText" class="whitespace-pre-wrap p-2.5 rounded bg-black/50 text-slate-300 border border-slate-800 font-mono text-[11px]">${data.formatted_report}</pre>
-          <button onclick="copyText('finalReportText')" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
-            ${t.copyBtn}
-          </button>
+      container.innerHTML = `<p class="text-sky-300">${currentLang === 'de' ? 'Mängel werden analysiert...' : 'Kusurlar analiz ediliyor...'}</p>`;
+      try {
+        const res = await fetch('/api/analyze-defects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ defects, lang: currentLang })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        const itemsHtml = data.items.map((item, index) => `
+          <article class="p-3 rounded-lg bg-black/40 border border-slate-700 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="font-semibold text-white">${escapeHtml(item.mangel)}</div>
+              <span class="shrink-0 rounded px-2 py-0.5 bg-sky-950 text-sky-200">${escapeHtml(item.kategorie)}</span>
+            </div>
+            <div class="text-slate-400">${currentLang === 'de' ? 'Mangelbaum' : 'Mangelbaum'}: ${escapeHtml(item.mangelbaum_code || '—')}</div>
+            <div class="text-slate-300">${escapeHtml(item.begruendung || '')}</div>
+            <button onclick="copyDefect(${index})" class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold">${i18n[currentLang].defectCopy}</button>
+          </article>`).join('');
+        window.analyzedDefects = data.items;
+        container.innerHTML = `
+          <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-3 text-xs">
+            <div class="font-bold text-sm text-white">${currentLang === 'de' ? 'Gesamtbewertung' : 'Genel sınıflandırma'}: ${escapeHtml(data.gesamtbewertung)}</div>
+            ${itemsHtml}
+            <p class="text-slate-500">${currentLang === 'de' ? 'Dokumentationsvorschlag – keine amtliche Prüfentscheidung.' : 'Belgeleme önerisidir; resmi muayene kararı değildir.'}</p>
+          </div>`;
+      } catch (error) {
+        container.innerHTML = `<p class="text-red-300">${escapeHtml(error.message)}</p>`;
+      }
+    }
 
-          <div class="pt-2 border-t border-slate-800 space-y-2">
-            <pre id="customerSummaryText" class="whitespace-pre-wrap p-2.5 rounded bg-sky-950/40 text-sky-200 border border-sky-900 font-sans text-[11px]">${data.customer_summary}</pre>
-            <button onclick="copyText('customerSummaryText')" class="w-full py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-semibold">
-              ${t.copyCustBtn}
-            </button>
-          </div>
-        </div>`;
+    async function copyDefect(index) {
+      const item = (window.analyzedDefects || [])[index];
+      if (!item) return;
+      const text = [item.mangelbaum_code, item.mangel, item.kategorie].filter(Boolean).join(' – ');
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (error) {
+        const temp = document.createElement('textarea');
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        temp.remove();
+      }
+      alert(i18n[currentLang].copiedAlert);
     }
 
     function copyText(elementId) {
