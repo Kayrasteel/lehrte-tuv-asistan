@@ -78,6 +78,12 @@
 
       <img id="previewImg" class="hidden w-full max-h-48 object-contain rounded-lg border border-slate-800 bg-black" />
 
+      <label class="block border border-slate-700 rounded-xl p-3 text-center cursor-pointer hover:border-sky-500 transition">
+        <input id="abeInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleAbeImageSelect(event)" />
+        <span id="abeLabel" class="text-xs text-slate-300">Optional: ABE / Teilegutachten hinzufügen</span>
+      </label>
+      <img id="abePreviewImg" class="hidden w-full max-h-48 object-contain rounded-lg border border-slate-800 bg-black" />
+
       <button id="analyzeBtn" onclick="uploadAndAnalyze()" disabled class="w-full py-3 rounded-xl font-semibold text-sm text-white btn-primary disabled:opacity-40">
         Dokument jetzt prüfen
       </button>
@@ -146,6 +152,7 @@
   <script>
     let currentLang = 'de';
     let compressedBlob = null;
+    let abeCompressedBlob = null;
 
     // Çevrimdışı taslak yükleme
     window.addEventListener('DOMContentLoaded', () => {
@@ -179,6 +186,7 @@
         radioAbe: 'ABE / Teilegutachten',
         camLabel: '📷 Kamera öffnen / Foto wählen',
         fileInfo: 'JPEG / PNG (automatisch max. 1200px)',
+        abeLabel: 'Optional: ABE / Teilegutachten hinzufügen',
         analyzeBtn: 'Dokument jetzt prüfen',
         voiceTitle: 'Sprach-Mängelerfassung (Grube)',
         voiceSub: 'Mängel einsprechen – Mängelbaum-Code + Kunden-Info.',
@@ -208,6 +216,7 @@
         radioAbe: 'ABE / Parça Uygunluk Belgesi',
         camLabel: '📷 Kamerayı Aç / Fotoğraf Seç',
         fileInfo: 'JPEG / PNG (otomatik max. 1200px)',
+        abeLabel: 'Opsiyonel: ABE / Teilegutachten ekle',
         analyzeBtn: 'Belgeyi Şimdi Analiz Et',
         voiceTitle: 'Sesli Kusur Kaydı (Kanal Altı)',
         voiceSub: 'Kusurları söyleyin – Resmi HU Kodu + Müşteri Özeti.',
@@ -248,6 +257,7 @@
       document.getElementById('radioReg').innerText = t.radioReg;
       document.getElementById('radioAbe').innerText = t.radioAbe;
       document.getElementById('camLabel').innerText = t.camLabel;
+      document.getElementById('abeLabel').innerText = t.abeLabel;
       if (!compressedBlob) document.getElementById('fileInfo').innerText = t.fileInfo;
       document.getElementById('analyzeBtn').innerText = t.analyzeBtn;
 
@@ -315,11 +325,51 @@
       reader.readAsDataURL(file);
     }
 
+    function compressImageFile(file, onReady) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const maxDim = 1280;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          canvas.toBlob(onReady, 'image/jpeg', 0.80);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleAbeImageSelect(event) {
+      const file = event.target.files[0];
+      if (!file) {
+        abeCompressedBlob = null;
+        return;
+      }
+      compressImageFile(file, (blob) => {
+        abeCompressedBlob = blob;
+        const preview = document.getElementById('abePreviewImg');
+        preview.src = URL.createObjectURL(blob);
+        preview.classList.remove('hidden');
+        document.getElementById('abeLabel').innerText = currentLang === 'de'
+          ? `ABE / Teilegutachten bereit (${(blob.size / 1024).toFixed(1)} KB)`
+          : `ABE / Teilegutachten hazır (${(blob.size / 1024).toFixed(1)} KB)`;
+      });
+    }
+
     async function uploadAndAnalyze() {
       if (!compressedBlob) return;
       const docType = document.querySelector('input[name="docType"]:checked').value;
       const formData = new FormData();
-      formData.append('file', compressedBlob, 'dokument.jpg');
+      formData.append('file', compressedBlob, 'fahrzeugschein.jpg');
+      if (abeCompressedBlob) formData.append('abe_file', abeCompressedBlob, 'abe-teilegutachten.jpg');
       formData.append('doc_type', docType);
       formData.append('lang', currentLang);
 
@@ -360,12 +410,24 @@
               const lblResult = currentLang === 'de' ? 'Prüfergebnis:' : 'Muayene Sonucu:';
               const lblDefects = currentLang === 'de' ? 'Festgestellte / zu prüfende Punkte:' : 'Tespit Edilen / Kontrol Edilecek Maddeler:';
               const lblSummary = currentLang === 'de' ? 'Kundenzusammenfassung (TR):' : 'Müşteri Özeti (TR):';
+              const approval = d['§19_3_aenderungsabnahme'];
+              const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+              })[char]);
+              const approvalHtml = approval && typeof approval === 'object'
+                ? `<div class="p-2 rounded bg-amber-950 border border-amber-800 text-amber-200">
+                    <div class="font-semibold">§19.3 Änderungsabnahme: ${approval.erforderlich === true ? (currentLang === 'de' ? 'Erforderlich' : 'Gerekli') : approval.erforderlich === false ? (currentLang === 'de' ? 'Laut Dokument nicht erforderlich' : 'Belgeye göre gerekli değil') : (currentLang === 'de' ? 'Nicht eindeutig – prüfen' : 'Belirsiz – kontrol edilmeli')}</div>
+                    <div>${escapeHtml(approval.begruendung ?? '')}</div>
+                    ${(Array.isArray(approval.offene_punkte) && approval.offene_punkte.length) ? `<ul class="list-disc pl-4 mt-1">${approval.offene_punkte.map(point => `<li>${escapeHtml(point)}</li>`).join('')}</ul>` : ''}
+                  </div>`
+                : '';
 
               resultBox.innerHTML = `
                 <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
                   <div class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${msg.mode.toUpperCase()}</div>
                   <div><div class="text-slate-400">${lblVeh}</div><pre class="whitespace-pre-wrap text-white">${vehicleData}</pre></div>
                   <div class="p-2 rounded bg-sky-950 border border-sky-800 text-sky-200 font-semibold">${lblResult} ${d.pruef_ergebnis}</div>
+                  ${approvalHtml}
                   <div>
                     <div class="text-slate-400 mb-1 font-semibold">${lblDefects}</div>
                     ${defects.length ? `<ul class="list-disc pl-4 space-y-1 text-slate-300">${defectHtml}</ul>` : '<p class="text-slate-300">—</p>'}
