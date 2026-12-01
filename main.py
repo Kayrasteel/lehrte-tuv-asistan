@@ -12,7 +12,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.1-pro-preview"]
+FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-3.0-flash"]
 
 
 class DefectRequest(BaseModel):
@@ -52,7 +52,10 @@ async def analyze_document(
         if GEMINI_API_KEY:
             from google import genai
             from google.genai import types
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = genai.Client(
+                api_key=GEMINI_API_KEY,
+                http_options={"api_version": "v1beta"}
+            )
             target_lang = "Deutsch" if lang == "de" else "Türkisch (mit deutschen TÜV-Fachbegriffen in Klammern)"
             prompt = (
                 f"Du bist ein amtlich anerkannter TÜV SÜD Prüfingenieur in Lehrte. "
@@ -67,9 +70,9 @@ async def analyze_document(
                 try:
                     if idx > 0:
                         retry_msg = (
-                            f"Hohe Serverlast – wechsele auf Backup-Modell ({model_name})..."
+                            f"Wechsle auf Backup-Modell ({model_name})..."
                             if lang == "de"
-                            else f"Sunucu yoğun – yedek yapay zeka modeline geçiliyor ({model_name})..."
+                            else f"Yedek yapay zeka modeline geçiliyor ({model_name})..."
                         )
                         yield json.dumps({"status": "progress", "message": retry_msg}) + "\n"
 
@@ -89,13 +92,13 @@ async def analyze_document(
                     return
                 except Exception as e:
                     last_error = str(e)
-                    if "503" in last_error or "UNAVAILABLE" in last_error:
-                        await asyncio.sleep(0.6)
+                    if "503" in last_error or "404" in last_error or "UNAVAILABLE" in last_error or "NOT_FOUND" in last_error:
+                        await asyncio.sleep(0.5)
                         continue
                     yield json.dumps({"status": "error", "message": f"API Fehler ({model_name}): {last_error}"}) + "\n"
                     return
 
-            yield json.dumps({"status": "error", "message": f"KI-Modelle vorübergehend ausgelastet (503): {last_error}"}) + "\n"
+            yield json.dumps({"status": "error", "message": f"Modelle aktuell nicht erreichbar: {last_error}"}) + "\n"
             return
 
         await asyncio.sleep(0.5)
