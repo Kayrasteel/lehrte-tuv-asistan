@@ -21,6 +21,7 @@
       #docResult { display: block !important; color: #111 !important; border: 0 !important; }
       #docResult > div, #docResult div { background: #fff !important; color: #111 !important; border-color: #999 !important; }
       #docResult * { color: #111 !important; }
+      #docResult [data-mode-label], #docResult .no-print, header button, main > .grid.grid-cols-3 { display: none !important; }
       .print-letterhead { display: block !important; color: #111 !important; font-weight: 700; margin: 0 0 16px; }
     }
     .card { background: #131822; border: 1px solid #1f2937; }
@@ -118,6 +119,7 @@
         Dokument jetzt prüfen
       </button>
 
+      <button id="restoreAnalysisBtn" onclick="restoreSavedAnalysis(true)" class="hidden text-xs text-sky-300 underline text-left">Son Kaydı Geri Yükle / Letztes Ergebnis laden</button>
       <div id="docStatus" class="hidden text-xs text-sky-300 bg-sky-950/60 border border-sky-800 rounded-lg p-3"></div>
       <div id="docResult" class="hidden space-y-3 pt-2 border-t border-slate-800 text-xs"></div>
     </section>
@@ -192,7 +194,8 @@
       const savedText = localStorage.getItem('tuv_transcript');
       if (savedPlate) document.getElementById('plateInput').value = savedPlate;
       if (savedText) document.getElementById('transcriptBox').value = savedText;
-      restoreSavedAnalysis();
+      document.getElementById('docResult').classList.add('hidden');
+      document.getElementById('restoreAnalysisBtn').classList.toggle('hidden', !(getSavedAnalysis()?.data));
     });
 
     function updateSecondFileLabel() {
@@ -220,10 +223,15 @@
       }
     }
 
-    function restoreSavedAnalysis() {
+    function restoreSavedAnalysis(forceRestore = false) {
       try {
         const saved = getSavedAnalysis();
         if (!saved || !saved.data) return;
+        if (!forceRestore) {
+          document.getElementById('restoreAnalysisBtn').classList.remove('hidden');
+          return;
+        }
+        window.currentDocumentAnalysis = saved;
         renderDocumentAnalysis(saved.data, saved.mode || 'offline-cache');
         document.getElementById('docStatus').innerText = currentLang === 'de'
           ? 'Letztes gespeichertes Ergebnis (offline verfügbar).'
@@ -232,6 +240,14 @@
       } catch (error) {
         localStorage.removeItem('tuv_last_document_analysis');
       }
+    }
+
+    function clearDocumentAnalysis() {
+      localStorage.removeItem('tuv_last_document_analysis');
+      document.getElementById('docResult').innerHTML = '';
+      document.getElementById('docResult').classList.add('hidden');
+      document.getElementById('docStatus').classList.add('hidden');
+      document.getElementById('restoreAnalysisBtn').classList.add('hidden');
     }
 
     function clearDraft() {
@@ -356,6 +372,14 @@
       document.getElementById('calcTireBtn').innerText = t.calcTire;
 
       if (recognition) recognition.lang = t.speechLang;
+      const savedResult = getSavedAnalysis();
+      if (!document.getElementById('docResult').classList.contains('hidden') && (window.currentDocumentAnalysis || getSavedAnalysis())) {
+        const activeDoc = window.currentDocumentAnalysis || getSavedAnalysis(); renderDocumentAnalysis(activeDoc.data, activeDoc.mode);
+      }
+      const restoreBtn = document.getElementById('restoreAnalysisBtn');
+      if (!restoreBtn.classList.contains('hidden')) {
+        restoreBtn.innerText = lang === 'de' ? 'Letztes Ergebnis laden' : 'Son Kaydı Geri Yükle';
+      }
     }
 
     function switchTab(tab) {
@@ -460,7 +484,16 @@
       const resultBox = document.getElementById('docResult');
       const approval = d['§19_3_aenderungsabnahme'];
       const defects = Array.isArray(d.maengel_liste) ? d.maengel_liste : (d.maengel_liste ? [d.maengel_liste] : []);
-      const vehicleFields = [
+      const vehicleFields = currentLang === 'de' ? [
+        ['hersteller', 'Hersteller'],
+        ['modell', 'Modell'],
+        ['amtliches_kennzeichen', 'Kennzeichen'],
+        ['fin', 'FIN'],
+        ['erstzulassung', 'Erstzulassung'],
+        ['hsn_tsn', 'HSN / TSN'],
+        ['kraftstoffart', 'Kraftstoff'],
+        ['farbe', 'Farbe']
+      ] : [
         ['hersteller', 'Marka'],
         ['modell', 'Model'],
         ['amtliches_kennzeichen', 'Plaka'],
@@ -476,8 +509,11 @@
         : '';
       const lblVeh = currentLang === 'de' ? 'Fahrzeugdaten:' : 'Araç Bilgileri:';
       const lblResult = currentLang === 'de' ? 'Prüfergebnis:' : 'Muayene Sonucu:';
-      const lblDefects = currentLang === 'de' ? 'Festgestellte / zu prüfende Punkte:' : 'Tespit Edilen / Kontrol Edilecek Maddeler:';
-      const lblSummary = currentLang === 'de' ? 'Kundenzusammenfassung (TR):' : 'Müşteri Özeti (TR):';
+      const lblDefects = currentLang === 'de' ? 'Festgestellte Punkte:' : 'Maddeler:';
+      const lblSummary = currentLang === 'de' ? 'Zusammenfassung:' : 'Özet:';
+      const selectedSummary = currentLang === 'de'
+        ? (d.kunden_zusammenfassung_de || d.kunden_zusammenfassung_tr || '')
+        : (d.kunden_zusammenfassung_tr || d.kunden_zusammenfassung_de || '');
       const oneMonthLater = new Date();
       oneMonthLater.setMonth(oneMonthLater.getMonth() + 1);
       const needsFollowUp = d.pruef_ergebnis === 'EM' || d.pruef_ergebnis === 'VU';
@@ -517,25 +553,22 @@
         [['offene_nachweise', currentLang === 'de' ? 'Offene Nachweise' : 'Eksik belgeler']]
       );
       const defectHtml = defects.map(item => `<li>${escapeHtml(typeof item === 'string' ? item : JSON.stringify(item))}</li>`).join('');
-      const germanSummary = d.kunden_zusammenfassung_de || (d.kunden_zusammenfassung_tr ? '' : '');
-      const turkishSummary = d.kunden_zusammenfassung_tr || '';
-      const summaryText = [germanSummary && `Deutsch: ${germanSummary}`, turkishSummary && `Türkçe: ${turkishSummary}`].filter(Boolean).join('\n\n');
+      const summaryText = selectedSummary;
       const whatsappText = summaryText || (currentLang === 'de'
         ? `Ihre Dokumentenanalyse: ${d.pruef_ergebnis || 'Ergebnis siehe Bericht'}`
         : `Belge analiziniz: ${d.pruef_ergebnis || 'Sonuç raporda'}`);
       const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
       resultBox.innerHTML = `
         <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
-          <div class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${escapeHtml(String(mode || 'offline-cache').toUpperCase())}</div>
+          <div data-mode-label class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${escapeHtml(String(mode || 'offline-cache').toUpperCase())}</div>
           <div class="print-letterhead">Ingenieurbüro Yavuz – TÜV SÜD Partner | Königstr. 21, 31275 Lehrte</div>
           ${vehicleData ? `<section><div class="text-slate-400 mb-2">${lblVeh}</div><div class="grid grid-cols-2 gap-2">${vehicleData}</div></section>` : ''}
           <div class="p-2 rounded bg-sky-950 border border-sky-800 text-sky-200 font-semibold">${lblResult} ${escapeHtml(d.pruef_ergebnis || '')}</div>
           ${dueDateHtml}${approvalHtml}
           ${tireKbaHtml}${accidentHtml}${oldtimerHtml}
           <div><div class="text-slate-400 mb-1 font-semibold">${lblDefects}</div>${defects.length ? `<ul class="list-disc pl-4 space-y-1 text-slate-300">${defectHtml}</ul>` : '<p class="text-slate-300">—</p>'}</div>
-          ${germanSummary ? `<div><div class="text-slate-400 mb-1 font-semibold">Kundenzusammenfassung (DE):</div><p class="whitespace-pre-wrap text-slate-200">${escapeHtml(germanSummary)}</p></div>` : ''}
-          ${turkishSummary ? `<div><div class="text-slate-400 mb-1 font-semibold">${lblSummary}</div><p class="whitespace-pre-wrap text-slate-200">${escapeHtml(turkishSummary)}</p></div>` : ''}
-          <div class="no-print grid grid-cols-2 gap-2 pt-2"><button onclick="window.print()" class="py-2 rounded-lg bg-slate-700 text-white font-semibold">Yazdır / PDF</button><a href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" class="py-2 rounded-lg bg-green-700 text-white font-semibold text-center">WhatsApp ile Gönder</a></div>
+          ${selectedSummary ? `<div><div class="text-slate-400 mb-1 font-semibold">${lblSummary}</div><p class="whitespace-pre-wrap text-slate-200">${escapeHtml(selectedSummary)}</p></div>` : ''}
+          <div class="no-print flex flex-wrap gap-2 pt-2"><button onclick="window.print()" class="py-2 px-3 rounded-lg bg-slate-700 text-white font-semibold">Yazdır / PDF</button><a href="${whatsappUrl}" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-lg bg-green-700 text-white font-semibold text-center">WhatsApp ile Gönder</a><button onclick="clearDocumentAnalysis()" class="py-2 px-3 rounded-lg bg-red-800 text-white font-semibold">Temizle / Zurücksetzen</button></div>
         </div>`;
       document.getElementById('docStatus').classList.add('hidden');
       resultBox.classList.remove('hidden');
@@ -767,3 +800,4 @@
   </script>
 </body>
 </html>
+
