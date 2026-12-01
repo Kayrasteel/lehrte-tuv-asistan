@@ -56,13 +56,18 @@ async def analyze_document(
                     api_key=GEMINI_API_KEY,
                     http_options=types.HttpOptions(api_version="v1beta"),
                 )
-                target_lang = "Deutsch" if lang == "de" else "Türkisch (mit deutschen TÜV-Fachbegriffen in Klammern)"
                 prompt = (
-                    f"Du bist ein amtlich anerkannter TÜV SÜD Prüfingenieur in Lehrte. "
-                    f"Analysiere dieses Dokument (Fahrzeugschein Teil I oder ABE/Teilegutachten). "
-                    f"Antworte auf {target_lang} strikt als gültiges JSON (ohne Markdown-Codeblock) mit den Feldern: "
-                    f"fahrzeug, modifikation, status, pruefpunkte (Liste von 3 konkreten Prüfpunkten), "
-                    f"bekannte_schwachstellen (Liste von 3 typischen TÜV-Mängeln genau dieser Baureihe)."
+                    "Du bist der Dokumentationsassistent für Prüfingenieure von Ingenieurbüro Yavuz, "
+                    "TÜV SÜD Partner in Lehrte. Analysiere das bereitgestellte Fahrzeugdokument sachlich "
+                    "und unterstütze die Prüfung; stelle keine nicht belegten Tatsachen als sicher dar und "
+                    "erfinde keine Fahrzeugdaten oder Mängel. Gib ausschließlich ein sauberes JSON-Objekt "
+                    "ohne Markdown, Vorwort oder zusätzliche Schlüssel zurück. Das JSON muss exakt diese "
+                    "Schlüssel enthalten: fahrzeug_daten (Objekt mit erkannten Fahrzeugangaben; unbekannte "
+                    "Werte als null), pruef_ergebnis (genau einer der Werte OM, GM, EM, VU; nur soweit aus "
+                    "dem Dokument ableitbar, andernfalls OM), maengel_liste (Liste erkannter bzw. zu prüfender "
+                    "Punkte, leer wenn keine erkennbar sind) und kunden_zusammenfassung_tr (kurze, klare "
+                    "Zusammenfassung auf Türkisch). Die Dokumentenanalyse allein ist keine amtliche HU- oder "
+                    "Änderungsabnahmeentscheidung."
                 )
                 contents = [
                     types.Part.from_bytes(data=image_bytes, mime_type=file.content_type or "image/jpeg"),
