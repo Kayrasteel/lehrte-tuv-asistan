@@ -12,7 +12,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 templates = Jinja2Templates(directory="templates")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.0-flash", "gemini-2.5-pro"]
+FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-3.1-pro-preview"]
 
 
 class DefectRequest(BaseModel):
@@ -89,13 +89,13 @@ async def analyze_document(
                     return
                 except Exception as e:
                     last_error = str(e)
-                    if "503" in last_error or "404" in last_error or "UNAVAILABLE" in last_error:
-                        await asyncio.sleep(0.5)
+                    if "503" in last_error or "UNAVAILABLE" in last_error:
+                        await asyncio.sleep(0.6)
                         continue
-                    yield json.dumps({"status": "error", "message": f"API Fehler: {last_error}"}) + "\n"
+                    yield json.dumps({"status": "error", "message": f"API Fehler ({model_name}): {last_error}"}) + "\n"
                     return
 
-            yield json.dumps({"status": "error", "message": f"Alle KI-Modelle ausgelastet (503): {last_error}"}) + "\n"
+            yield json.dumps({"status": "error", "message": f"KI-Modelle vorübergehend ausgelastet (503): {last_error}"}) + "\n"
             return
 
         await asyncio.sleep(0.5)
