@@ -14,7 +14,8 @@
       body { background: #fff !important; color: #111 !important; padding: 0 !important; }
       header { position: static !important; background: #fff !important; color: #111 !important; border-bottom: 2px solid #111 !important; }
       header * { color: #111 !important; }
-      .no-print, #panel-voice, #panel-tire, #panel-doc > :not(#docResult):not(.print-letterhead) { display: none !important; }
+      .no-print, #panel-voice, #panel-tire, #panel-doc > :not(#docResult):not(.print-letterhead), main > .grid.grid-cols-3 { display: none !important; }
+      #docResult .print-letterhead { display: none !important; }
       main { max-width: none !important; padding: 0 !important; margin: 0 !important; }
       #panel-doc { display: block !important; background: #fff !important; border: 0 !important; padding: 0 !important; }
       #docResult { display: block !important; color: #111 !important; border: 0 !important; }
@@ -459,8 +460,20 @@
       const resultBox = document.getElementById('docResult');
       const approval = d['§19_3_aenderungsabnahme'];
       const defects = Array.isArray(d.maengel_liste) ? d.maengel_liste : (d.maengel_liste ? [d.maengel_liste] : []);
-      const vehicleData = typeof d.fahrzeug_daten === 'string'
-        ? d.fahrzeug_daten : JSON.stringify(d.fahrzeug_daten ?? {}, null, 2);
+      const vehicleFields = [
+        ['hersteller', 'Marka'],
+        ['modell', 'Model'],
+        ['amtliches_kennzeichen', 'Plaka'],
+        ['fin', 'Şasi No / FIN'],
+        ['erstzulassung', 'İlk Tescil'],
+        ['hsn_tsn', 'HSN / TSN'],
+        ['kraftstoffart', 'Yakıt'],
+        ['farbe', 'Renk']
+      ];
+      const vehicleData = d.fahrzeug_daten && typeof d.fahrzeug_daten === 'object' && !Array.isArray(d.fahrzeug_daten)
+        ? vehicleFields.filter(([key]) => d.fahrzeug_daten[key] !== null && d.fahrzeug_daten[key] !== undefined && String(d.fahrzeug_daten[key]).trim() !== '')
+            .map(([key, label]) => `<div class="rounded-lg border border-slate-700 bg-slate-800/80 p-3"><div class="text-[11px] text-slate-400">${label}</div><div class="mt-1 font-semibold text-white">${escapeHtml(d.fahrzeug_daten[key])}</div></div>`).join('')
+        : '';
       const lblVeh = currentLang === 'de' ? 'Fahrzeugdaten:' : 'Araç Bilgileri:';
       const lblResult = currentLang === 'de' ? 'Prüfergebnis:' : 'Muayene Sonucu:';
       const lblDefects = currentLang === 'de' ? 'Festgestellte / zu prüfende Punkte:' : 'Tespit Edilen / Kontrol Edilecek Maddeler:';
@@ -515,7 +528,7 @@
         <div class="p-3 rounded-xl bg-slate-900 border border-slate-700 space-y-2.5">
           <div class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">Modus: ${escapeHtml(String(mode || 'offline-cache').toUpperCase())}</div>
           <div class="print-letterhead">Ingenieurbüro Yavuz – TÜV SÜD Partner | Königstr. 21, 31275 Lehrte</div>
-          <div><div class="text-slate-400">${lblVeh}</div><pre class="whitespace-pre-wrap text-white">${escapeHtml(vehicleData)}</pre></div>
+          ${vehicleData ? `<section><div class="text-slate-400 mb-2">${lblVeh}</div><div class="grid grid-cols-2 gap-2">${vehicleData}</div></section>` : ''}
           <div class="p-2 rounded bg-sky-950 border border-sky-800 text-sky-200 font-semibold">${lblResult} ${escapeHtml(d.pruef_ergebnis || '')}</div>
           ${dueDateHtml}${approvalHtml}
           ${tireKbaHtml}${accidentHtml}${oldtimerHtml}
